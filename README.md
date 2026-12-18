@@ -1,0 +1,46 @@
+# iTunesStoreX7Patcher
+
+**iOS 7 iTunes Store Fixer!**
+
+## Overview
+
+iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionality to [iTunesStoreX7](https://cydia.jyvee8games.org/) (developed by f3ar4future / Jyvee).
+
+iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to connect. This tweak patches the missing pieces — mainly URL bag values (storefront and search keys) that iOS 7 returns as `nil` — so the iTunes Store opens, searches, and downloads again.
+
+**iTunesStoreX7 is required.** This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You can get iTunesStoreX7 from Jax's Repo:
+
+- Repo URL: `http://cydia.jyvee8games.org/`
+- [Add to Cydia](cydia://url/https://cydia.saurik.com/api/share#?source=http://cydia.jyvee8games.org/)
+
+## Environment
+
+- Works only on iOS 7.x (jailbroken, with MobileSubstrate).
+- Tested on iPhone 5S (iOS 7.0.4).
+
+## Installation
+
+1. Download the `.deb` file from [Releases](../../releases) and install it on your device with iFile (or any other .deb installer).
+2. Reboot your device (a respring is not enough — `itunesstored` needs to restart).
+3. Fun!
+
+Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
+
+## AI Disclosure & Base Tweak
+
+This tweak was made through vibe-coding by **Muse from Meta**, a generative AI. It is based on [AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak) by Victor Lobe (MIT License), ported and adapted for iOS 7.
+
+## Building
+
+Built with [Theos](https://theos.dev/). The included `build.sh` builds a fat armv7+arm64 dylib with an iOS 7.0 deployment target and packages it as a gzip-compressed `.deb` (iOS 7-era dpkg cannot unpack zstd debs).
+
+One important note for anyone building iOS 7 tweaks with a newer SDK: `-fno-autolink` paired with `-Wl,-undefined,dynamic_lookup` is **required**. The iPhoneOS 9.3 SDK's autolink binds Foundation class symbols (e.g. `NSURLProtocol`) to CFNetwork, which iOS 7's CFNetwork does not export — dyld then silently fails to load the dylib, with no log and no crash. Both flags are already set in the `Makefile`.
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+
+- Based on AppStoreFix by Victor Lobe. His copyright notice is kept in the LICENSE file, as the MIT License requires; please keep it in any copies or substantial portions of this software.
+- iTunesStoreX7 is a separate work by f3ar4future / Jyvee. It is **not** included in this repository or in the .deb, and remains under its own terms.
+- This software is provided "as is", without warranty of any kind. Use it at your own risk.
+- This project is not affiliated with, endorsed by, or sponsored by Apple Inc. iTunes Store, App Store, and iOS are trademarks of Apple Inc.

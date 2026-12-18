@@ -1,0 +1,19 @@
+Package: com.muse.iSX7Patcher
+Name: iTunesStoreX7Patcher
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: iOS 7 iTunes Store Fixer!
+ [Overview]
+ A patch tweak that adds iTunes Store fixing functionality to iTunesStoreX7 (developed by f3ar4future / Jyvee).
+ iTunesStoreX7 is required. You can get it from Jax's Repo: cydia://url/https://cydia.saurik.com/api/share#?source=http://cydia.jyvee8games.org/
+ .
+ [Environment]
+ Works only on iOS 7.x.
+ Tested on iPhone 5S (iOS 7.0.4).
+ .
+ [AI Disclosure]
+ This tweak was made through vibe-coding by Muse from Meta, a generative AI. It is based on AppStoreFix by Victor Lobe (MIT).
+Maintainer: Muse from Meta
+Author: Muse from Meta
+Section: Tweaks
+Depends: mobilesubstrate, org.jyvee8games.itunesfix
