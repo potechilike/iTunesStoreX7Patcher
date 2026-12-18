@@ -15,10 +15,13 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 
 - Repo URL: `http://cydia.jyvee8games.org/`
 
+**This tweak is vibe-coded.** It may contain serious bugs, so please **install it at your OWN RISK!**
+
 ## Environment
 
 - Works only on iOS 7.x (jailbroken, with MobileSubstrate).
 - Tested on iPhone 5S (iOS 7.0.4).
+- iTunesStoreX7 is required.
 
 ## Installation
 
