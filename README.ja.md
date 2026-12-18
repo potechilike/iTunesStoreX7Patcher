@@ -7,17 +7,40 @@
 
 **iOS 7 iTunes Store Fixer!**
 
+<p align="center">
+  <img src="screenshots/NEE.png" width="30%">
+  <img src="screenshots/movie.png" width="30%">
+  <img src="screenshots/appstore.png" width="30%">
+</p>
+
 ## 概要
 
-iTunesStoreX7Patcherは、[iTunesStoreX7](https://github.com/Junior-Is-Great67/iTunesStoreX7)（開発: f3ar4future / Jyvee氏）にiTunes Storeの修正機能を追加するパッチTweakです。
+_iTunesStoreX7Patcher_ は、_[iTunesStoreX7](https://github.com/Junior-Is-Great67/iTunesStoreX7)_ (開発: f3ar4future / Jyvee氏) にiTunes Storeの修正機能を追加するパッチTweakです。
 
 iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続できないままです。このTweakは不足部分を補い、iTunes Storeが使えるようにします。
 
-**動作にはiTunesStoreX7が必須です。** このTweak単体では動作せず、現代的なTLSについてはiTunesStoreX7に依存します。iTunesStoreX7はJax's Repoから追加できます。
+このTweak単体では動作せず、現代的なTLSについてはiTunesStoreX7に依存します。iTunesStoreX7をインストールの上、導入してください。
 
-- リポジトリURL: `http://cydia.jyvee8games.org/`
+### AI使用の開示とベースTweak
 
-**このTweakはVibe-codingで制作されました。** 重大なバグを含む可能性があるため、**自己責任でインストールしてください！**
+このTweakは、生成AIである**[Muse from Meta](https://muse.ai/)によりVibe-codingで制作されました。**
+
+Victor Lobe氏の _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ (MITライセンス) をベースに、iOS 7向けに移植・調整して開発されました。
+
+## 動作環境
+
+- iOS 7.xでのみ動作します (脱獄済み、MobileSubstrate必須)。
+- iPhone 5S (iOS 7.0.4) で動作確認済み。fat armv7+arm64バイナリのため、32bitのiPhone 4 (iOS 7) でも動作するはずです（未確認）。
+- iTunesStoreX7が必須です。
+
+## インストール方法
+
+1. Cydiaに Jax's Repo (http://cydia.jyvee8games.org/) と PotechiLike Cydia Repo (https://potechilike.github.io/repo/) を追加します。
+2. iTunesStoreX7 と iTunesStoreX7Patcher を検索し、キューに追加します。
+3. インストールします。
+4. yeah
+
+先にiTunesStoreX7がインストールされていることを確認してください。パッケージの依存関係 (`org.jyvee8games.itunesfix`) としても宣言されているため、不足している場合はCydia/dpkgが要求します。
 
 ## 機能
 
@@ -28,60 +51,35 @@ iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続�
 - 曲のダウンロード
 - 曲の購入
 - 検索
-- 試聴（曲のみ）
+- 試聴 (曲のみ)
 
-### App Store（一部）
+### App Store (一部)
 
 - 検索機能の修正
 - 「おすすめ」タブの言語とランキングの修正
 
 ## 既知の問題
 
-### 直さないもの
+### 直さない
 
-- App Storeの「近くで人気」は動作しません。既に廃止済みです。
-- App Storeのウィッシュリストは動作しません。iOS 11（2017年）に廃止済みです。
-- 購入済みのiTunes曲は初期表示が価格（未購入の状態）になります（旧経路ではサーバーが所有情報を返さないため）。タップすると購入済み/ダウンロードのダイアログが出るので、**二重購入は起きません**。試聴バーの初期ラベルも同様です。
+- App Storeの「近くで人気」は動作しません。(サ終)
+- App Storeのウィッシュリストは動作しません。(サ終)
+- iTunesで購入済みの楽曲は初期表示が価格 (未購入の状態) になります。(旧経路ではサーバーが所有情報を返さないため)
+  - タップすると購入済み/ダウンロードのダイアログが出るので、**二重購入は起きません**。試聴バーの初期ラベルも同様です。
 
-### 直す予定のもの
+### 直す予定
 
-- iTunes Store
+- iTunes Store (修正予定: v2.2.0)
   - 映画の作品の詳細が閲覧不可です。
   - ミュージックビデオの試聴が閲覧不可です。
   - オーディオブックの「おすすめ」が空白になっています。
-- iBooksは使えません。
-
-## ロードマップ（予定）
-
-- v2.2.0：映画の作品詳細、ミュージックビデオの試聴、オーディオブックの「おすすめ」修正
-- v3.0.0：Apple Books Store (iBooks) 修正
-
-## 動作環境
-
-- iOS 7.xでのみ動作します（脱獄済み、MobileSubstrate必須）。
-- iPhone 5S（iOS 7.0.4）で動作確認済み。fat armv7+arm64バイナリのため、32bitのiPhone 4（iOS 7）でも動作するはずです（未確認）。
-- iTunesStoreX7が必須です。
-
-## インストール方法
-
-1. Jax's RepoからiTunesStoreX7をインストールします。
-2. [PotechiLike Cydia Repo](https://potechilike.github.io/repo/)をCydiaに追加し、そこからiTunesStoreX7Patcherをインストールします。（または[Releases](../../releases)から`.deb`をダウンロードしてiFileでインストール）
-3. デバイスを再起動します（リスプリングでは不十分です——`itunesstored`の再起動が必要です）。
-4. Fun!
-
-先にiTunesStoreX7がインストールされていることを確認してください。パッケージの依存関係（`org.jyvee8games.itunesfix`）としても宣言されているため、不足している場合はCydia/dpkgが要求します。
-
-## AI使用の開示とベースTweak
-
-このTweakは、生成AIである**[Muse from Meta](https://muse.ai/)によりVibe-codingで制作されました。**
-
-Victor Lobe氏の[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)（MITライセンス）をベースに、iOS 7向けに移植・調整して開発されました。
+- iBooksは使えません (修正予定: v3.0.0)
 
 ## ビルド
 
-[Theos](https://theos.dev/)でビルドします。同梱の `build.sh` は、iOS 7.0をデプロイメントターゲットとするfat armv7+arm64 dylibをビルドし、gzip圧縮の`.deb`としてパッケージングします（iOS 7時代のdpkgはzstd圧縮のdebを展開できません）。
+[Theos](https://theos.dev/)でビルドします。同梱の `build.sh` は、iOS 7.0をデプロイメントターゲットとするfat armv7+arm64 dylibをビルドし、gzip圧縮の`.deb`としてパッケージングします (iOS 7時代のdpkgはzstd圧縮のdebを展開できません)。
 
-新しいSDKでiOS 7向けTweakをビルドする際の重要な注意点：`-fno-autolink` と `-Wl,-undefined,dynamic_lookup` の組み合わせが**必須**です。iPhoneOS 9.3 SDKのautolinkは、Foundationのクラスシンボル（例：`NSURLProtocol`）をCFNetworkに束縛しますが、iOS 7のCFNetworkはそれらをエクスポートしていないため、dyldがログもクラッシュもなく無言でdylibのロードに失敗します。両フラグはすでに `Makefile` に設定されています。
+新しいSDKでiOS 7向けTweakをビルドする際の重要な注意点：`-fno-autolink` と `-Wl,-undefined,dynamic_lookup` の組み合わせが**必須**です。iPhoneOS 9.3 SDKのautolinkは、Foundationのクラスシンボル (例：`NSURLProtocol`) をCFNetworkに束縛しますが、iOS 7のCFNetworkはそれらをエクスポートしていないため、dyldがログもクラッシュもなく無言でdylibのロードに失敗します。両フラグはすでに `Makefile` に設定されています。
 
 ## ライセンス
 
@@ -89,5 +87,5 @@ Victor Lobe氏の[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)�
 
 - Victor Lobe氏のAppStoreFixをベースにしています。MITライセンスの要件に従い、彼の著作権表示はLICENSEファイルに保持されています。ソフトウェアのコピーや大部分を使用する際も保持してください。
 - iTunesStoreX7はf3ar4future / Jyvee氏による別作品です。このリポジトリや.debには**含まれておらず**、それぞれの条件の下にあります。
-- このソフトウェアは「現状のまま」提供され、いかなる保証もありません。自己責任で使用してください。
+- このソフトウェアは“as is”で提供され、いかなる保証もありません。自己責任で使用してください。
 - このプロジェクトはApple Inc.と提携、推奨、後援関係にありません。iTunes Store、App Store、iOSはApple Inc.の商標です。
