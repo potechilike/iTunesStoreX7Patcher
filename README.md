@@ -1,5 +1,7 @@
 # iTunesStoreX7Patcher
 
+**English** | [日本語](README.ja.md)
+
 ![Made with Muse](https://img.shields.io/badge/Made%20with-Muse%20from%20Meta-blueviolet)
 ![AI Disclosure](https://img.shields.io/badge/AI-vibe--coded-orange)
 
