@@ -37,10 +37,10 @@ iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続�
 
 1. Cydiaに Jax's Repo (http://cydia.jyvee8games.org/) と PotechiLike Cydia Repo (https://potechilike.github.io/repo/) を追加します。
 2. iTunesStoreX7 と iTunesStoreX7Patcher を検索し、キューに追加します。
-3. インストールします。
+3. インストールし、再起動します (リスプリングだと不十分なので再起動してください)。
 4. yeah
 
-先にiTunesStoreX7がインストールされていることを確認してください。パッケージの依存関係 (`org.jyvee8games.itunesfix`) としても宣言されているため、不足している場合はCydia/dpkgが要求します。
+iTunesStoreX7がインストールされていることを確認してください。パッケージの依存関係 (`org.jyvee8games.itunesfix`) としても宣言されているため、不足している場合はCydia/dpkgが要求します。
 
 ## 機能
 
