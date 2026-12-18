@@ -40,7 +40,7 @@ It is based on _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ 
 3. Install them.
 4. REBOOT your device (Respring is not enough).
 
-Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
+Make sure iTunesStoreX7 is queued properly; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
 
 ## Features
 
