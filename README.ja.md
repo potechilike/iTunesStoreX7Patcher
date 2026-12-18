@@ -23,9 +23,9 @@ iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続�
 
 ### AI使用の開示とベースTweak
 
-このTweakは、生成AIである**[Muse from Meta](https://muse.ai/)によりVibe-codingで制作されました。**
+このTweakは、生成AIである **[Muse from Meta](https://muse.ai/) によってバイブコーディングされました。**
 
-Victor Lobe氏の _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ (MITライセンス) をベースに、iOS 7向けに移植・調整して開発されました。
+また、Victor Lobe氏の _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ (MITライセンス) をベースに、iOS 7向けに移植・調整して開発されました。
 
 ## 動作環境
 
