@@ -7,17 +7,40 @@
 
 **iOS 7 iTunes Store Fixer!**
 
+<p align="center">
+  <img src="screenshots/NEE.png" width="30%">
+  <img src="screenshots/movie.png" width="30%">
+  <img src="screenshots/appstore.png" width="30%">
+</p>
+
 ## Overview
 
-iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionality to [iTunesStoreX7](https://github.com/Junior-Is-Great67/iTunesStoreX7) (developed by f3ar4future / Jyvee).
+_iTunesStoreX7Patcher_ is a patch tweak that adds iTunes Store fixing functionality to _[iTunesStoreX7](https://github.com/Junior-Is-Great67/iTunesStoreX7)_ (developed by f3ar4future / Jyvee).
 
 iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to connect. This tweak patches the missing pieces so the iTunes Store works again.
 
-**iTunesStoreX7 is required.** This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You can get iTunesStoreX7 from Jax's Repo:
+This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You have to get iTunesStoreX7 from Jax's Repo.
 
-- Repo URL: `http://cydia.jyvee8games.org/`
+### AI Disclosure & Base Tweak
 
-**This tweak is vibe-coded.** It may contain serious bugs, so please **install it at your OWN RISK!**
+This tweak was made through **vibe-coding by [Muse from Meta](https://muse.ai/), a generative AI.**
+
+It is based on _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ by Victor Lobe (MIT License), ported and adapted for iOS 7.
+
+## Environment
+
+- Works only on iOS 7.x (jailbroken, with MobileSubstrate).
+- Tested on iPhone 5S (iOS 7.0.4). Fat armv7+arm64 binary, so 32-bit devices such as iPhone 4 on iOS 7 should also work (untested).
+- iTunesStoreX7 is required.
+
+## Installation
+
+1. Add Jax's Repo (http://cydia.jyvee8games.org/) and PotechiLike Cydia Repo (https://potechilike.github.io/repo/)
+2. Search iTunesStoreX7 and iTunesStoreX7Patcher, and add them to the queue.
+3. Install them.
+4. REBOOT your device (Respring is not enough).
+
+Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
 
 ## Features
 
@@ -45,37 +68,10 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 
 ### Planned fixes
 
-- iTunes Store
-  - Movie detail pages cannot be viewed.
-  - Music video previews cannot be viewed.
-  - The audiobook "Featured" page is blank.
-- iBooks cannot be used.
+- Movie detail pages, music video previews, and the audiobook "Featured" page (planned: v2.2.0)
+- iBooks / Apple Books Store (planned: v3.0.0)
 
-## Roadmap (planned)
-
-- v2.2.0: Fix movie detail pages, music video previews, and the audiobook "Featured" page
-- v3.0.0: Fix the Apple Books Store (iBooks)
-
-## Environment
-
-- Works only on iOS 7.x (jailbroken, with MobileSubstrate).
-- Tested on iPhone 5S (iOS 7.0.4). Fat armv7+arm64 binary, so 32-bit devices such as iPhone 4 on iOS 7 should also work (untested).
-- iTunesStoreX7 is required.
-
-## Installation
-
-1. Install iTunesStoreX7 from Jax's Repo.
-2. Add [PotechiLike Cydia Repo](https://potechilike.github.io/repo/) to Cydia and install iTunesStoreX7Patcher from there. (Or download the `.deb` from [Releases](../../releases) and install it with iFile.)
-3. REBOOT your device (a respring is not enough — `itunesstored` needs to reboot).
-4. Fun!
-
-Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
-
-## AI Disclosure & Base Tweak
-
-This tweak was made through **vibe-coding by [Muse from Meta](https://muse.ai/), a generative AI.**
-
-It is based on [AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak) by Victor Lobe (MIT License), ported and adapted for iOS 7.
+Found a _bug_? Please open an Issue with your device, iOS version, and tweak version!
 
 ## Building
 
