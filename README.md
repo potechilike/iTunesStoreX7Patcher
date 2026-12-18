@@ -1,17 +1,19 @@
 # iTunesStoreX7Patcher
 
+![Made with Muse](https://img.shields.io/badge/Made%20with-Muse%20from%20Meta-blueviolet)
+![AI Disclosure](https://img.shields.io/badge/AI-vibe--coded-orange)
+
 **iOS 7 iTunes Store Fixer!**
 
 ## Overview
 
-iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionality to [iTunesStoreX7](https://cydia.jyvee8games.org/) (developed by f3ar4future / Jyvee).
+iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionality to [iTunesStoreX7](https://github.com/Junior-Is-Great67/iTunesStoreX7) (developed by f3ar4future / Jyvee).
 
 iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to connect. This tweak patches the missing pieces — mainly URL bag values (storefront and search keys) that iOS 7 returns as `nil` — so the iTunes Store opens, searches, and downloads again.
 
 **iTunesStoreX7 is required.** This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You can get iTunesStoreX7 from Jax's Repo:
 
 - Repo URL: `http://cydia.jyvee8games.org/`
-- [Add to Cydia](cydia://url/https://cydia.saurik.com/api/share#?source=http://cydia.jyvee8games.org/)
 
 ## Environment
 
@@ -20,15 +22,18 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 
 ## Installation
 
-1. Download the `.deb` file from [Releases](../../releases) and install it on your device with iFile (or any other .deb installer).
-2. Reboot your device (a respring is not enough — `itunesstored` needs to restart).
-3. Fun!
+1. Install iTunesStoreX7 from Jax's Repo.
+2. Download the `.deb` file from [Releases](../../releases) and install it on your device with iFile (or any other .deb installer).
+3. Reboot your device (a respring is not enough — `itunesstored` needs to restart).
+4. Fun!
 
 Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
 
 ## AI Disclosure & Base Tweak
 
-This tweak was made through vibe-coding by **Muse from Meta**, a generative AI. It is based on [AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak) by Victor Lobe (MIT License), ported and adapted for iOS 7.
+This tweak was made through **vibe-coding by [Muse from Meta](https://muse.ai/), a generative AI.**
+
+It is based on [AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak) by Victor Lobe (MIT License), ported and adapted for iOS 7.
 
 ## Building
 
