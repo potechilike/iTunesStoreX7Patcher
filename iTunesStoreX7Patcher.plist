@@ -6,6 +6,7 @@
 	<dict>
 		<key>Bundles</key>
 		<array>
+			<string>com.apple.AppStore</string>
 			<string>com.apple.MobileStore</string>
 			<string>com.apple.itunesstored</string>
 		</array>

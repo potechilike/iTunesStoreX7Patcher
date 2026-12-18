@@ -1,6 +1,6 @@
 # iTunesStoreX7Patcher
 
-[English](README.md) | **日本語**
+[English](README.md) | 日本語
 
 ![Made with Muse](https://img.shields.io/badge/Made%20with-Muse%20from%20Meta-blueviolet)
 ![AI Disclosure](https://img.shields.io/badge/AI-vibe--coded-orange)
@@ -13,11 +13,18 @@ iTunesStoreX7Patcherは、[iTunesStoreX7](https://github.com/Junior-Is-Great67/i
 
 iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続できないままです。このTweakは不足部分——主にiOS 7が `nil` を返してしまうURL bagの値（ストアフロントや検索のキー）——を補い、iTunes Storeが開き、検索やダウンロードができるようにします。
 
+**v2.0.0 Beta**ではApp Storeの検索も修正しました。Enterで検索すると結果が出なかったのは、検索リクエストに `clientApplication=Software` が欠けていたためで、このTweakが自動で追加します。
+
 **動作にはiTunesStoreX7が必須です。** このTweak単体では動作せず、現代的なTLSについてはiTunesStoreX7に依存します。iTunesStoreX7はJax's Repoから追加できます。
 
 - リポジトリURL: `http://cydia.jyvee8games.org/`
 
 **このTweakはVibe-codingで制作されました。** 重大なバグを含む可能性があるため、**自己責任でインストールしてください！**
+
+## 既知の問題
+
+- App Storeの**「近くで人気」**は動作しません。サーバー側のエンドポイントが終了しているようです（403）。
+- iTunes Storeの**試聴バー**には停止ボタンしか表示されず、曲名・アーティスト名・購入ボタンが出ません。
 
 ## 動作環境
 

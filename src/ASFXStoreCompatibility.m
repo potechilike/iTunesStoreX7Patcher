@@ -137,6 +137,23 @@ NSMutableURLRequest *ASFXPrepareStoreRequest(NSMutableURLRequest *request) {
 
     NSURL *url = [request URL];
     NSString *absolute = [url absoluteString];
+    // alpha2: App Store Enter-search builds .../wa/search?media=software&term=...
+    // with no clientApplication; server then returns Search_NoResults.
+    // Append clientApplication=Software (verified: 325B no-results -> full
+    // results). Hint-tap search already carries it / a different URL.
+    if (([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound ||
+         [absolute rangeOfString:@"/WebObjects/MZSearch.woa/wa/search"].location != NSNotFound) &&
+        [absolute rangeOfString:@"media=software"].location != NSNotFound &&
+        [absolute rangeOfString:@"clientApplication="].location == NSNotFound) {
+        NSString *fixed = [absolute stringByAppendingString:@"&clientApplication=Software"];
+        NSURL *fixedURL = [NSURL URLWithString:fixed];
+        if (fixedURL != nil) {
+            [request setURL:fixedURL];
+            ASFXFileLog(@"[iTunesStoreFix7] search clientApplication appended: %@ -> %@", url, fixedURL);
+            url = fixedURL;
+            absolute = fixed;
+        }
+    }
     if ([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound) {
         NSString *rewritten = [absolute stringByReplacingOccurrencesOfString:@"MZStore.woa"
                                                                     withString:@"MZSearch.woa"];

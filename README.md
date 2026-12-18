@@ -1,6 +1,6 @@
 # iTunesStoreX7Patcher
 
-**English** | [日本語](README.ja.md)
+English | [日本語](README.ja.md)
 
 ![Made with Muse](https://img.shields.io/badge/Made%20with-Muse%20from%20Meta-blueviolet)
 ![AI Disclosure](https://img.shields.io/badge/AI-vibe--coded-orange)
@@ -13,11 +13,18 @@ iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionalit
 
 iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to connect. This tweak patches the missing pieces — mainly URL bag values (storefront and search keys) that iOS 7 returns as `nil` — so the iTunes Store opens, searches, and downloads again.
 
+**v2.0.0 Beta** also fixes App Store search: pressing Enter returned no results because `clientApplication=Software` was missing from the search request; this tweak appends it automatically.
+
 **iTunesStoreX7 is required.** This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You can get iTunesStoreX7 from Jax's Repo:
 
 - Repo URL: `http://cydia.jyvee8games.org/`
 
 **This tweak is vibe-coded.** It may contain serious bugs, so please **install it at your OWN RISK!**
+
+## Known Issues
+
+- **Near Me** (App Store) does not work: the server-side endpoint appears to be discontinued (403).
+- The iTunes Store **preview bar** shows only the stop button; song title, artist, and buy button are missing.
 
 ## Environment
 

@@ -32,6 +32,12 @@ static NSString *ASFXTrunc(id value) {
 }
 #define ASFX_VLOG(...) ASFXFileLog(__VA_ARGS__)
 #else
+static NSString *ASFXTrunc(id value) {
+    NSString *text = value ? [value description] : @"(null)";
+    if ([text length] > 300)
+        text = [[text substringToIndex:300] stringByAppendingString:@"...<truncated>"];
+    return text;
+}
 #define ASFX_VLOG(...) do {} while (0)
 #endif
 
@@ -60,6 +66,19 @@ static OSStatus HookSSLHandshake(SSLContextRef context) {
 
 static NSURLRequest *FinalRewrite(NSURLRequest *request) {
     NSString *absolute = [[request URL] absoluteString];
+    // alpha2: App Store Enter-search (SSVLoadURLOperation path, bypasses
+    // ISStoreURLOperation) lacks clientApplication -> Search_NoResults.
+    if (([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound ||
+         [absolute rangeOfString:@"/WebObjects/MZSearch.woa/wa/search"].location != NSNotFound) &&
+        [absolute rangeOfString:@"media=software"].location != NSNotFound &&
+        [absolute rangeOfString:@"clientApplication="].location == NSNotFound) {
+        NSMutableURLRequest *newReq = [request mutableCopy];
+        [newReq setURL:[NSURL URLWithString:
+            [absolute stringByAppendingString:@"&clientApplication=Software"]]];
+        ASFXFileLog(@"[iTunesStoreFix7] search clientApplication appended (FinalRewrite): %@ -> %@",
+              [request URL], [newReq URL]);
+        return newReq;
+    }
     if ([absolute hasPrefix:@"https://buy.itunes.apple.com/WebObjects/MZFinance.woa/wa/freeProductCodeWizard"]) {
         NSMutableURLRequest *newReq = [request mutableCopy];
         [newReq setValue:@"iTunes/12.6.2 (Macintosh; OS X 10.9.5) AppleWebKit/625.2.8.11.9.1"
@@ -98,10 +117,30 @@ static NSDictionary *ASFXSynthesizedBagURLs(void) {
             @"p2-music-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=WiFi-Music",
             @"p2-podcasts-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Podcasts&media=podcast",
             @"p2-podcasts-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Podcasts&media=podcast",
-            @"search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search",
-            @"searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints",
+            @"search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Software",
+            @"searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Software",
             @"advancedSearch": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/advancedSearch?cc=jp",
             @"trending-searches": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/trends",
+            // v2.0.0-alpha1: App Store (panda) keys, exact server bag
+            // values re-verified 2026-12-18 (ix=5 os=7 JP). App Store
+            // search + Near Me (nearby-apps) diagnostic/fix attempt.
+            @"p2-panda-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Software&media=software",
+            @"p2-panda-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Software&media=software",
+            @"p2-book-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=eBooks&media=ebook",
+            @"p2-book-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=eBooks&media=ebook",
+            @"p2-itunesu-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=iTunesU&media=iTunesU",
+            @"p2-itunesu-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=iTunesU&media=iTunesU",
+            @"ios-search": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?clientApplication=Software", // alpha2: without clientApplication server returns Search_NoResults (325B); with it, full results (verified 2026-12-18)
+            @"searchApi": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/searchApi",
+            @"map-apps-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Software",
+            @"podcast-search-landing": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewGrouping?cc=jp&id=186662",
+            @"nearby-apps": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/nearbyApps",
+            @"p2-panda-appRecommendations": @"https://myapp.itunes.apple.com/WebObjects/MZAppPersonalizer.woa/wa/appRecommendations?mt=8",
+            @"p2-panda-genres": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewFeaturedSoftwareCategories",
+            @"p2-panda-storefront": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/pandaStoreFront",
+            @"p2-panda-top-charts": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?genreId=36",
+            @"p2-panda-top-fifty": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTopFifty?genreId=36",
+            @"p2-panda-updates": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewPandaUpdates",
         };
     });
     return urls;
@@ -354,6 +393,27 @@ static id HookConnInit2(id self, SEL _cmd, NSURLRequest *request, id delegate) {
     return OrigConnInit2(self, _cmd, rewritten, delegate);
 }
 
+// ---------- connection failure logging (v2.0.0-alpha1) ----------
+
+static void (*OrigDidFailSSV)(id, SEL, NSURLConnection *, NSError *);
+static void HookDidFailSSV(id self, SEL _cmd, NSURLConnection *connection,
+                           NSError *error) {
+    ASFXFileLog(@"[iTunesStoreFix7] connection FAILED class=%@ url=%@ error=%@",
+          NSStringFromClass([self class]),
+          ASFXTrunc([[connection currentRequest] URL]),
+          ASFXTrunc(error));
+    if (OrigDidFailSSV) OrigDidFailSSV(self, _cmd, connection, error);
+}
+static void (*OrigDidFailISU)(id, SEL, NSURLConnection *, NSError *);
+static void HookDidFailISU(id self, SEL _cmd, NSURLConnection *connection,
+                           NSError *error) {
+    ASFXFileLog(@"[iTunesStoreFix7] connection FAILED class=%@ url=%@ error=%@",
+          NSStringFromClass([self class]),
+          ASFXTrunc([[connection currentRequest] URL]),
+          ASFXTrunc(error));
+    if (OrigDidFailISU) OrigDidFailISU(self, _cmd, connection, error);
+}
+
 // ---------- guarded installer ----------
 
 static void InstallHook(const char *className, SEL selector,
@@ -536,6 +596,15 @@ static void iTunesStoreFix7Init(void) {
                     (void *)HookConnInit2, (void **)&OrigConnInit2);
     });
 
+
+    ASFX_STEP("didFail logging hooks", {
+        InstallHook("SSVLoadURLOperation",
+                    @selector(connection:didFailWithError:),
+                    (void *)HookDidFailSSV, (void **)&OrigDidFailSSV);
+        InstallHook("ISURLOperation",
+                    @selector(connection:didFailWithError:),
+                    (void *)HookDidFailISU, (void **)&OrigDidFailISU);
+    });
 
     ASFXFileLog(@"[iTunesStoreFix7] load complete");
 }
