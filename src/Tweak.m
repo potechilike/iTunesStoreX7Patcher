@@ -66,6 +66,32 @@ static OSStatus HookSSLHandshake(SSLContextRef context) {
 
 static NSURLRequest *FinalRewrite(NSURLRequest *request) {
     NSString *absolute = [[request URL] absoluteString];
+    // v2.1.1-alpha3: Featured syncs with device/account storefront
+    // (alpha2 forced JP). Resolve header/cc from request -> observed
+    // -> bag -> locale; if unknown, leave the request untouched.
+    if ([absolute rangeOfString:@"/wa/storeFront"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/pandaStoreFront"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewGrouping"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewRoom"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewMultiRoom"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewGenre"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewFeature"].location != NSNotFound ||
+        [absolute rangeOfString:@"/wa/viewTop"].location != NSNotFound) {
+        NSString *headerSource = nil, *ccSource = nil;
+        NSString *header = ASFXResolvedStoreFrontHeader(request, &headerSource);
+        NSString *cc = ASFXResolvedCountryCode(request, header, &ccSource);
+        if (header == nil && cc == nil)
+            return request;
+        NSMutableURLRequest *newReq = [request mutableCopy];
+        if (header != nil)
+            [newReq setValue:header forHTTPHeaderField:@"X-Apple-Store-Front"];
+        if (cc != nil)
+            [newReq setURL:ASFXURLWithCountryCode([newReq URL], cc)];
+        ASFXFileLog(@"[iTunesStoreFix7] featured storefront synced (FinalRewrite): %@ header=%@ (%@) cc=%@ (%@)",
+                    [newReq URL], header ?: @"(unchanged)", headerSource,
+                    cc ?: @"(unchanged)", ccSource);
+        return newReq;
+    }
     // alpha2: App Store Enter-search (SSVLoadURLOperation path, bypasses
     // ISStoreURLOperation) lacks clientApplication -> Search_NoResults.
     if (([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound ||
@@ -141,6 +167,16 @@ static NSDictionary *ASFXSynthesizedBagURLs(void) {
             @"p2-panda-top-charts": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?genreId=36",
             @"p2-panda-top-fifty": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTopFifty?genreId=36",
             @"p2-panda-updates": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewPandaUpdates",
+            // v2.1.0-alpha2: wishlist (exact server bag values, ix=5
+            // os=7 JP verified 2026-12-18). Native App Store wishlist
+            // failed with no request logged, consistent with nil bag URL.
+            @"viewWishlistBaseUrl": @"https://se-edge.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/viewWishlist?cc=jp",
+            @"addToWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addToWishlist",
+            @"addItemsToWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addAllToWishlist",
+            @"removeFromWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/removeFromWishlist",
+            // v2.1.0-alpha3: alias spellings seen in overlay constants.
+            @"viewWishlistUrl": @"https://se-edge.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/viewWishlist?cc=jp",
+            @"addToWishListBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addToWishlist",
         };
     });
     return urls;
@@ -197,6 +233,11 @@ static id HookBagValueForKey(id self, SEL _cmd, NSString *key) {
     if (ASFXDefaultStoreFront() == nil) {
         ASFXRememberBagStoreFront([key isEqualToString:@"storeFrontId"]
             ? value : OrigBagValueForKey(self, _cmd, @"storeFrontId"));
+    }
+    if ([key isEqualToString:@"country-code"] ||
+        [key isEqualToString:@"countryCode"] ||
+        [key isEqualToString:@"storefront-country-code"]) {
+        ASFXRememberBagCountryCode(value);
     }
     if ([key isEqualToString:@"authenticateAccount"] &&
         [value isKindOfClass:[NSString class]] && ![value hasSuffix:@"/"]) {
@@ -315,11 +356,14 @@ static id HookSections(id self, SEL _cmd, NSDictionary *dictionary) {
 
 static NSString *(*OrigAccountStoreFront)(id, SEL);
 static NSString *HookAccountStoreFront(id self, SEL _cmd) {
-    return ASFXRepairStoreFront(OrigAccountStoreFront(self, _cmd));
+    NSString *storeFront = ASFXRepairStoreFront(OrigAccountStoreFront(self, _cmd));
+    ASFXRememberObservedStoreFront(storeFront);
+    return storeFront;
 }
 
 static void (*OrigAccountSetStoreFront)(id, SEL, NSString *);
 static void HookAccountSetStoreFront(id self, SEL _cmd, NSString *storeFront) {
+    ASFXRememberObservedStoreFront(storeFront);
     OrigAccountSetStoreFront(self, _cmd, ASFXRepairStoreFront(storeFront));
 }
 
@@ -328,15 +372,19 @@ static NSString *HookDeviceStoreFront(id self, SEL _cmd) {
     NSString *storeFront = OrigDeviceStoreFront(self, _cmd);
     if (storeFront == nil)
         storeFront = ASFXDefaultStoreFront();
-    return ASFXRepairStoreFront(storeFront);
+    storeFront = ASFXRepairStoreFront(storeFront);
+    ASFXRememberObservedStoreFront(storeFront);
+    return storeFront;
 }
 
 // ---------- NSMutableURLRequest ----------
 
 static void (*OrigSetValue)(id, SEL, NSString *, NSString *);
 static void HookSetValue(id self, SEL _cmd, NSString *value, NSString *field) {
-    if ([field caseInsensitiveCompare:@"X-Apple-Store-Front"] == NSOrderedSame)
+    if ([field caseInsensitiveCompare:@"X-Apple-Store-Front"] == NSOrderedSame) {
         value = ASFXRepairStoreFront(value);
+        ASFXRememberObservedStoreFront(value);
+    }
 #ifdef ASFX_VERBOSE_URL_LOG
     if ([field hasPrefix:@"X-Apple"] || [field caseInsensitiveCompare:@"Authorization"] == NSOrderedSame ||
         [field caseInsensitiveCompare:@"User-Agent"] == NSOrderedSame) {
@@ -353,8 +401,10 @@ static void HookSetValue(id self, SEL _cmd, NSString *value, NSString *field) {
 
 static void (*OrigAddValue)(id, SEL, NSString *, NSString *);
 static void HookAddValue(id self, SEL _cmd, NSString *value, NSString *field) {
-    if ([field caseInsensitiveCompare:@"X-Apple-Store-Front"] == NSOrderedSame)
+    if ([field caseInsensitiveCompare:@"X-Apple-Store-Front"] == NSOrderedSame) {
         value = ASFXRepairStoreFront(value);
+        ASFXRememberObservedStoreFront(value);
+    }
 #ifdef ASFX_VERBOSE_URL_LOG
     if ([field hasPrefix:@"X-Apple"] || [field caseInsensitiveCompare:@"Authorization"] == NSOrderedSame ||
         [field caseInsensitiveCompare:@"User-Agent"] == NSOrderedSame) {

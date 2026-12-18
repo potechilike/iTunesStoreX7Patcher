@@ -13,7 +13,7 @@ iTunesStoreX7Patcher is a patch tweak that adds iTunes Store fixing functionalit
 
 iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to connect. This tweak patches the missing pieces — mainly URL bag values (storefront and search keys) that iOS 7 returns as `nil` — so the iTunes Store opens, searches, and downloads again.
 
-**v2.0.0 Beta** also fixes App Store search: pressing Enter returned no results because `clientApplication=Software` was missing from the search request; this tweak appends it automatically.
+**v2.0.0** also fixes App Store search: pressing Enter returned no results because `clientApplication=Software` was missing from the search request; this tweak appends it automatically.
 
 **iTunesStoreX7 is required.** This tweak does not work on its own; it relies on iTunesStoreX7 for modern TLS. You can get iTunesStoreX7 from Jax's Repo:
 
@@ -21,15 +21,26 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 
 **This tweak is vibe-coded.** It may contain serious bugs, so please **install it at your OWN RISK!**
 
+**v2.1.0** (changes from v2.0.0):
+- Fixes the iTunes Store preview bar: title, artist, and price are shown again. Tapping the price opens the native purchase confirmation sheet; tapping the bar navigates to the album page.
+- Fixes App Store Featured: it now follows your device/account storefront (language and currency), and section contents and "See All" pages are shown again instead of blank rows.
+
 ## Known Issues
 
 - **Near Me** (App Store) does not work: the server-side endpoint appears to be discontinued (403).
-- The iTunes Store **preview bar** shows only the stop button; song title, artist, and buy button are missing.
+- Owned iTunes tracks initially show a price instead of "Purchased" (the server returns no ownership data on the legacy path); tapping shows the owned/download dialog, so no double purchase occurs. The preview bar initial label behaves the same.
+- **Wishlist**: App Store wishlist was discontinued by Apple in iOS 11 (2017); iTunes music wishlist works (add/delete confirmed).
+- Movie detail pages, music-video previews, and the audiobook Featured page may be blank/unplayable (planned for v2.2.0).
+
+## Roadmap
+
+- **v2.2.0** (planned): movie detail pages, music-video previews, audiobook Featured.
+- **v3.0.0** (planned): Apple Books Store fix (iBooks).
 
 ## Environment
 
 - Works only on iOS 7.x (jailbroken, with MobileSubstrate).
-- Tested on iPhone 5S (iOS 7.0.4).
+- Tested on iPhone 5S (iOS 7.0.4). Fat armv7+arm64 binary, so 32-bit devices such as iPhone 4 on iOS 7 should also work (untested).
 - iTunesStoreX7 is required.
 
 ## Installation

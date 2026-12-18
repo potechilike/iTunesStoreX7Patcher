@@ -1,5 +1,6 @@
 #import "ASFXBootstrapBridge.h"
 #import "ASFXFileLog.h"
+#import "ASFXStoreCompatibility.h"
 
 // v0.22.0 verbose URL logging (diagnostic)
 #ifdef ASFX_VERBOSE_URL_LOG
@@ -33,6 +34,205 @@ static BOOL ASFXNeedsStorefrontScriptPatch(NSURL *url) {
     NSString *leaf = [[url path] lastPathComponent];
     return [leaf isEqualToString:@"p2-storefront-base.js"] ||
            [leaf isEqualToString:@"k2-storefront-base.js"];
+}
+
+// v2.1.0-alpha1: preview overlay bar fix.
+// The overlay lockup renders (player-control/stop button is visible) but
+// title/artist/buy are invisible: p7bootstrap.css sets
+// ".preview-overlay .content .lockup.row ul li{color:#fff}" and only the
+// ".iphone.preview-overlay ..." rules (body class added by JS) turn the
+// text black on the white bar; .buy also stacks below .info inside the
+// 44px-high overlay and is clipped. Fix with CSS only, injected into the
+// single viewPreviewOverlay HTML document, fully buffered with a
+// corrected Content-Length. No JS injection (alpha3/alpha4 crashed:
+// handler+console wrap+beacon flood into every storefront .js / HTML).
+static BOOL ASFXIsPreviewOverlayURL(NSURL *url) {
+    return [[url path] hasSuffix:@"viewPreviewOverlay"];
+}
+
+// v2.1.1-alpha2: App Store Featured shows US/English/USD while every
+// logged request already carries JP storefront (143462-9,21) and
+// cc=jp, and the real server returns ja-jp/JP content for
+// storeFront -> viewGrouping?cc=jp&id=25209 (verified 2026-12-18).
+// So US content is served on-device (X7 StoreFrontInterceptor bundled
+// storefront.json and/or cache), not by the server. Intercept
+// storeFront / featured viewGrouping ourselves and relay-fetch the
+// real response, buffered, no cache.
+// v2.1.1-alpha3: alpha2 forced JP; now sync with the device/account
+// storefront setting (request header -> observed -> bag -> untouched;
+// cc from storefront ID / bag / locale / request). No forced region.
+static BOOL ASFXIsFeaturedStorefrontURL(NSURL *url) {
+    NSString *host = [[url host] lowercaseString];
+    if (![host isEqualToString:@"itunes.apple.com"] &&
+        ![host isEqualToString:@"apps.apple.com"])
+        return NO;
+    NSString *path = [url path];
+    if ([path hasSuffix:@"/wa/storeFront"] ||
+        [path hasSuffix:@"/wa/pandaStoreFront"])
+        return YES;
+    // v2.1.1-alpha7: Featured "See All" opens viewRoom (fcId=...),
+    // and section/category links open viewGrouping (other ids) /
+    // viewGenre / viewFeature / viewMultiRoom. Those detail pages
+    // were blank for the same reason (string adamId/adamIds +
+    // modern minimumOSVersion). Relay+normalize them too, App Store
+    // process only so iTunes music grouping pages stay untouched.
+    if ([[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.AppStore"] &&
+        ([path hasSuffix:@"/wa/viewGrouping"] ||
+         [path hasSuffix:@"/wa/viewRoom"] ||
+         [path hasSuffix:@"/wa/viewMultiRoom"] ||
+         [path hasSuffix:@"/wa/viewGenre"] ||
+         [path hasSuffix:@"/wa/viewFeature"] ||
+         [path hasSuffix:@"/wa/viewTop"]))
+        return YES;
+    return NO;
+}
+
+// v2.1.1-alpha5: Featured headings Japanese but sections blank.
+// Server lockups are modern apps (minimumOSVersion 16-18, arm64
+// requiredCapabilities); iOS 7 filters incompatible lockups out.
+// Normalize compatibility fields in relayed JSON so lockups render.
+static void ASFXNormalizeLockups(id obj, NSUInteger *count) {
+    if ([obj isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *d = (NSMutableDictionary *)obj;
+        if ([d objectForKey:@"minimumOSVersion"] != nil) {
+            [d setObject:@"7.0" forKey:@"minimumOSVersion"];
+            if (count) (*count)++;
+        }
+        // v2.1.1-alpha6: server JP fcStructure adamId values are
+        // strings; X7 bundled storefront.json (which renders) uses
+        // numbers. iOS 7 JS lookup by numeric id fails on strings,
+        // leaving section headings with blank lockup rows.
+        id adam = [d objectForKey:@"adamId"];
+        if ([adam isKindOfClass:[NSString class]] && [adam length] > 0 &&
+            [[adam stringByTrimmingCharactersInSet:[NSCharacterSet decimalDigitCharacterSet]] length] == 0) {
+            [d setObject:[NSNumber numberWithLongLong:[adam longLongValue]] forKey:@"adamId"];
+            if (count) (*count)++;
+        }
+        // v2.1.1-alpha7: viewRoom/viewFeature carry adamIds as an
+        // array of numeric strings; iOS 7 JS looks results up by
+        // numeric id, so convert each entry like adamId above.
+        id adamIds = [d objectForKey:@"adamIds"];
+        if ([adamIds isKindOfClass:[NSArray class]]) {
+            NSMutableArray *converted = [NSMutableArray arrayWithCapacity:[adamIds count]];
+            BOOL changed = NO;
+            for (id entry in (NSArray *)adamIds) {
+                if ([entry isKindOfClass:[NSString class]] && [entry length] > 0 &&
+                    [[entry stringByTrimmingCharactersInSet:[NSCharacterSet decimalDigitCharacterSet]] length] == 0) {
+                    [converted addObject:[NSNumber numberWithLongLong:[entry longLongValue]]];
+                    changed = YES;
+                    if (count) (*count)++;
+                } else {
+                    [converted addObject:entry];
+                }
+            }
+            if (changed) [d setObject:converted forKey:@"adamIds"];
+        }
+        id caps = [d objectForKey:@"requiredCapabilities"];
+        if ([caps isKindOfClass:[NSString class]] &&
+            [caps rangeOfString:@"arm64"].location != NSNotFound)
+            [d setObject:@"" forKey:@"requiredCapabilities"];
+        for (id v in [d allValues]) ASFXNormalizeLockups(v, count);
+    } else if ([obj isKindOfClass:[NSArray class]]) {
+        for (id v in (NSArray *)obj) ASFXNormalizeLockups(v, count);
+    }
+}
+static NSData *ASFXFeaturedNormalized(NSData *data, NSUInteger *count) {
+    id json = [NSJSONSerialization JSONObjectWithData:data
+        options:NSJSONReadingMutableContainers error:NULL];
+    if (!json) return data;
+    ASFXNormalizeLockups(json, count);
+    NSData *out = [NSJSONSerialization dataWithJSONObject:json options:0 error:NULL];
+    return out ?: data;
+}
+
+static NSData *ASFXPreviewOverlayStyled(NSData *data) {
+    NSString *html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (html == nil)
+        return data;
+    // v2.1.0-alpha2: alpha1 CSS was injected (log confirmed) but bar stayed
+    // empty, so lockup likely never renders (userinfochange/data flow).
+    // Broaden CSS (no .content requirement) and add a tiny ES5 fallback
+    // renderer injected ONLY into this overlay document (buffered,
+    // Content-Length corrected; alpha1 proved this path does not crash).
+    // It polls iTunes.previewOverlay.userInfo and fills name/artist/buy
+    // only if the stock render left them empty. Buy tap opens lockup URL.
+    // v2.1.1-alpha1: window.location navigated the 44px overlay webview
+    // itself (album page glitched inside/over the bar). Navigate the
+    // main store stack instead via its.link.util.pushToURL (stock
+    // lockup path), falling back to iTunes.gotoURL/openURL.
+    // v2.1.0: alpha2 fallback never appeared. Likely cause: it
+    // bailed out when the stock .lockup .name element had text (stock
+    // lockup renders but is invisible/clipped), and/or the fallback div
+    // sat behind .content. Now: always render/update the fallback when
+    // a lockup name exists, position:fixed + z-index above everything,
+    // hide stock .details, handle userInfo as string OR object and
+    // alternative lockup field names.
+    NSString *style = @"<style>"
+        "body.preview-overlay{background:rgba(248,248,248,.98)!important}"
+        ".preview-overlay .lockup.row .details{visibility:hidden!important}"
+        "#asfx-preview-fallback{position:fixed;left:44px;right:0;top:0;height:44px;z-index:99999;background:rgba(248,248,248,.98);font-family:Helvetica,sans-serif}"
+        "#asfx-preview-fallback .n{color:#000;font-size:12px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:4px 84px 0 8px}"
+        "#asfx-preview-fallback .a{color:#666;font-size:12px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 84px 0 8px}"
+        "#asfx-preview-fallback .b{position:absolute;right:6px;top:7px;color:#007aff;border:1px solid #007aff;border-radius:4px;padding:2px 8px;font-size:12px;background:#fff}"
+        "</style>"
+        "<script>(function(){var lastHtml='';"
+        "function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}"
+        "function tick(){try{var ui=window.iTunes&&iTunes.previewOverlay&&iTunes.previewOverlay.userInfo;"
+        "var o=null;if(ui){o=(typeof ui==='string')?JSON.parse(ui):ui;}"
+        "var l=o&&o.lockup;"
+        "var name=l&&(l.name||l.title||l.indexName)||'';"
+        "var artist=l&&(l.artistName||l.artist||l.creatorName)||'';"
+        "var old=document.getElementById('asfx-preview-fallback');"
+        "if(!name){if(old)old.parentNode.removeChild(old);lastHtml='';return;}"
+        "var price='';if(l.offers&&l.offers[0])price=l.offers[0].button_text||l.offers[0].priceFormatted||l.offers[0].price||'';"
+        "if(!price)price=l.priceFormatted||'';"
+        // v2.1.1-alpha4: owned tracks still showed a price and buy
+        // gave a connection error. Detect owned flags / purchased
+        // button text; show purchased label and never call buyAction.
+        "var o0=(l.offers&&l.offers[0])||{};"
+        "var stockBuy='';try{var sb=document.querySelector('.lockup .buy');if(sb)stockBuy=sb.textContent||'';}catch(x){}"
+        "var owned=!!(l.owned||l.isOwned||l.purchased||l.isPurchased||o0.owned||o0.isOwned||o0.purchased||/購入済み|Purchased|ダウンロード済み/.test(String(price))||/購入済み|Purchased/.test(String(o0.button_text||''))||/購入済み|Purchased|ダウンロード/.test(stockBuy));"
+        "if(owned)price='購入済み';"
+        "var url=l.url||(l.link&&l.link.url)||(l.parent&&l.parent.url)||l.tinyUrl||'';"
+        "if(typeof url!=='string'||!(url.indexOf('http://')===0||url.indexOf('https://')===0||url.charAt(0)==='/'))url='';"
+        "var aesc=function(x){return esc(x).replace(/\"/g,'&quot;');};"
+        "var buy=price?'<div class=\"b\">'+esc(price)+'</div>':'';"
+        "var html='<div class=\"n\">'+esc(name)+'</div><div class=\"a\">'+esc(artist)+'</div>'+buy;"
+        "var d=old||document.createElement('div');d.id='asfx-preview-fallback';"
+        "if(html!==lastHtml){d.innerHTML=html;lastHtml=html;}"
+        "var bc=function(m){};"
+        "var nav=url?function(){"
+        "bc('tap-nav goto='+(!!(window.iTunes&&iTunes.gotoURL))+' open='+(!!(window.iTunes&&iTunes.openURL))+' push='+(!!(window.its&&its.link&&its.link.util&&its.link.util.pushToURL)));"
+        "try{iTunes.gotoURL(url);bc('gotoURL ok');return;}catch(x){bc('gotoURL err '+x);}"
+        "try{iTunes.openURL(url);bc('openURL ok');return;}catch(x){bc('openURL err '+x);}"
+        "try{its.link.util.pushToURL(url,name,false);bc('pushToURL ok');}catch(x){bc('pushToURL err '+x);}}:null;"
+        "d.onclick=nav?function(e){if(e&&e.preventDefault)e.preventDefault();nav();}:null;"
+        // v2.1.1-alpha3: price-button tap = direct purchase via stock
+        // buy path (buyDictFromJsonLockupAndOffer +
+        // iTSDVBuyUtil.buyActionWithBuyDict, same as genericBuyCallback
+        // in p7bootstrap, verified 2026-12-18). Native purchase/auth
+        // sheet still confirms. Failure falls back to album nav.
+        "var bb=d.querySelector?d.querySelector('.b'):null;"
+        "if(bb)bb.onclick=function(e){if(e){if(e.preventDefault)e.preventDefault();if(e.stopPropagation)e.stopPropagation();}"
+        "if(owned){if(nav)nav();return;}"
+        "try{var offers=null;"
+        "if(window.its&&its.buy&&its.buy.util&&its.buy.util.getBuyOffers)offers=its.buy.util.getBuyOffers(l);"
+        "if(!offers||!offers.length)offers=l.offers||[];"
+        "bc('tap-buy offers='+offers.length+' buyUtil='+(!!(window.its&&its.buy&&its.buy.util))+' dvBuy='+(typeof iTSDVBuyUtil!=='undefined'));"
+        "if(!offers.length)throw new Error('no offers');"
+        "var dict=its.buy.util.buyDictFromJsonLockupAndOffer(l,offers[0]);"
+        "iTSDVBuyUtil.buyActionWithBuyDict(null,dict);bc('buyAction ok');return;"
+        "}catch(x){bc('buyAction err '+x);}"
+        "if(nav)nav();};"
+        "if(!old&&document.body)document.body.appendChild(d);"
+        "}catch(e){}}"
+        "setInterval(tick,500);tick();})();</script>";
+    NSRange head = [html rangeOfString:@"</head>"];
+    NSString *patched = head.location == NSNotFound
+        ? [style stringByAppendingString:html]
+        : [html stringByReplacingCharactersInRange:head
+                                        withString:[style stringByAppendingString:@"</head>"]];
+    return [patched dataUsingEncoding:NSUTF8StringEncoding] ?: data;
 }
 
 static NSData *ASFXPatchStorefrontScript(NSData *data) {
@@ -249,6 +449,9 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
 @property(nonatomic, retain) NSURL *originalURL;
 @property(nonatomic, retain) NSURLConnection *connection;
 @property(nonatomic, assign) BOOL patchScript;
+@property(nonatomic, assign) BOOL previewOverlay;
+@property(nonatomic, assign) BOOL featuredStorefront;
+@property(nonatomic, assign) BOOL buyButtonMeta;
 @property(nonatomic, retain) NSURLConnection *legacyConnection;
 @property(nonatomic, retain) NSURLResponse *response;
 @property(nonatomic, retain) NSMutableData *script;
@@ -302,6 +505,54 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
     if (!self.scriptFinished || !self.legacyScriptFinished)
         return;
 
+    if (self.featuredStorefront) {
+        NSUInteger normalized = 0;
+        NSData *body = ASFXFeaturedNormalized(self.script, &normalized);
+        NSString *text = [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding];
+        ASFXFileLog(@"[iTunesStoreFix7] featured/detail relayed (%lu bytes) ja-jp=%d en-us=%d PopularApps=%d normalized=%lu",
+                    (unsigned long)[body length],
+                    [text rangeOfString:@"ja-jp"].location != NSNotFound,
+                    [text rangeOfString:@"en-us"].location != NSNotFound,
+                    [text rangeOfString:@"Popular Apps"].location != NSNotFound, (unsigned long)normalized);
+        id<NSURLProtocolClient> client = [self.owner client];
+        [client URLProtocol:self.owner
+         didReceiveResponse:ASFXResponseWithBodyLength(self.response, [body length])
+         cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [client URLProtocol:self.owner didLoadData:body];
+        [client URLProtocolDidFinishLoading:self.owner];
+        self.response = nil; self.script = nil; self.legacyScript = nil;
+        return;
+    }
+    if (self.buyButtonMeta) {
+        NSData *body = self.script;
+        id json = [NSJSONSerialization JSONObjectWithData:body options:0 error:NULL];
+        NSUInteger keys = [json isKindOfClass:[NSDictionary class]] ? [json count] : 0;
+        ASFXFileLog(@"[iTunesStoreFix7] buyButtonMetaData relayed (%lu bytes) keys=%lu status=%ld",
+            (unsigned long)[body length], (unsigned long)keys,
+            [self.response isKindOfClass:[NSHTTPURLResponse class]] ? (long)[(NSHTTPURLResponse *)self.response statusCode] : -1L);
+        id<NSURLProtocolClient> client = [self.owner client];
+        [client URLProtocol:self.owner didReceiveResponse:ASFXResponseWithBodyLength(self.response, [body length]) cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [client URLProtocol:self.owner didLoadData:body];
+        [client URLProtocolDidFinishLoading:self.owner];
+        self.response = nil; self.script = nil; self.legacyScript = nil;
+        return;
+    }
+    if (self.previewOverlay) {
+        NSData *body = ASFXPreviewOverlayStyled(self.script);
+        ASFXFileLog(@"[iTunesStoreFix7] preview overlay style injected (%lu -> %lu bytes)",
+                    (unsigned long)[self.script length], (unsigned long)[body length]);
+        id<NSURLProtocolClient> client = [self.owner client];
+        [client URLProtocol:self.owner
+         didReceiveResponse:ASFXResponseWithBodyLength(self.response, [body length])
+         cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [client URLProtocol:self.owner didLoadData:body];
+        [client URLProtocolDidFinishLoading:self.owner];
+        self.response = nil;
+        self.script = nil;
+        self.legacyScript = nil;
+        return;
+    }
+
     NSData *body = self.script;
     NSData *merged = self.legacyScript ? ASFXScriptWithLegacyBuyButton(self.script, self.legacyScript) : nil;
     if (merged) {
@@ -338,6 +589,11 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
     if (alternate)
         forwarded.URL = alternate;
     [NSURLProtocol setProperty:@YES forKey:ASFXRelayMarker inRequest:forwarded];
+    // v2.1.1-alpha4: X7 StoreFrontInterceptor matches exactly
+    // itunes.apple.com + /WebObjects/MZStore.woa/wa/storeFront and
+    // serves its bundled US storefront.json (229398 bytes, confirmed
+    // in urllog17 relay). Its own handled key disables it.
+    [NSURLProtocol setProperty:@YES forKey:@"StorefrontHandled" inRequest:forwarded];
     return forwarded;
 }
 
@@ -460,7 +716,8 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
     }
     NSURL *alternate = ASFXStorefrontURL(request.URL);
     BOOL patch = ASFXNeedsStorefrontScriptPatch(request.URL);
-    BOOL result = alternate != nil || patch;
+    BOOL result = alternate != nil || patch || ASFXIsPreviewOverlayURL(request.URL) ||
+                  ASFXIsFeaturedStorefrontURL(request.URL) || [[request.URL path] hasSuffix:@"buyButtonMetaData"];
 #ifdef ASFX_VERBOSE_URL_LOG
     ASFX_BVLOG(@"[iTunesStoreFix7] url-log bridge canInit=%d alternate=%@ patchScript=%d url=%@",
                result, ASFXBridgeTrunc(alternate), patch, ASFXBridgeTrunc(request.URL));
@@ -487,7 +744,10 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
 #endif
     NSURL *alternateURL = ASFXStorefrontURL(sourceURL);
     BOOL patchScript = ASFXNeedsStorefrontScriptPatch(sourceURL);
-    if (!alternateURL && !patchScript) {
+    BOOL previewOverlay = ASFXIsPreviewOverlayURL(sourceURL);
+    BOOL featured = ASFXIsFeaturedStorefrontURL(sourceURL);
+    BOOL buyMeta = [[sourceURL path] hasSuffix:@"buyButtonMetaData"];
+    if (!alternateURL && !patchScript && !previewOverlay && !featured && !buyMeta) {
         NSError *error = [NSError errorWithDomain:@"AppStoreFix"
                                              code:1001
                                          userInfo:@{
@@ -504,12 +764,74 @@ static NSURL *ASFXStorefrontURL(NSURL *url) {
     NSMutableURLRequest *forwarded = [self.request mutableCopy];
     if (alternateURL)
         forwarded.URL = alternateURL;
+    if (featured) {
+        // Sync with device/account storefront; never force a region.
+        NSString *headerSource = nil, *ccSource = nil;
+        NSString *header = ASFXResolvedStoreFrontHeader(self.request, &headerSource);
+        NSString *cc = ASFXResolvedCountryCode(self.request, header, &ccSource);
+        if (header != nil)
+            [forwarded setValue:header forHTTPHeaderField:@"X-Apple-Store-Front"];
+        if (cc != nil)
+            forwarded.URL = ASFXURLWithCountryCode(forwarded.URL, cc);
+        // v2.1.1-alpha4: relay via apps.apple.com (byte-identical
+        // server response, verified) so X7's interceptor, which only
+        // matches itunes.apple.com storeFront, cannot serve its
+        // bundled US storefront.json to our relay fetch. Also set
+        // X7's own handled key as belt-and-suspenders.
+        if ([[[forwarded.URL host] lowercaseString] isEqualToString:@"itunes.apple.com"]) {
+            NSString *abs2 = [[forwarded.URL absoluteString]
+                stringByReplacingOccurrencesOfString:@"://itunes.apple.com/"
+                                          withString:@"://apps.apple.com/"];
+            forwarded.URL = [NSURL URLWithString:abs2] ?: forwarded.URL;
+        }
+        [NSURLProtocol setProperty:@YES forKey:@"StorefrontHandled" inRequest:forwarded];
+        // Cache-buster so an on-device interceptor/cache keyed on the
+        // plain storeFront URL cannot serve stale foreign content for
+        // our relay fetch. Server ignores unknown query params here.
+        NSString *abs = [[forwarded URL] absoluteString];
+        abs = [abs stringByAppendingFormat:@"%@asfxcb=%lld",
+            [abs rangeOfString:@"?"].location == NSNotFound ? @"?" : @"&",
+            (long long)[[NSDate date] timeIntervalSince1970]];
+        forwarded.URL = [NSURL URLWithString:abs] ?: forwarded.URL;
+        [forwarded setCachePolicy:NSURLRequestReloadIgnoringLocalCacheData];
+        ASFXFileLog(@"[iTunesStoreFix7] featured/detail intercept: %@ -> %@ header=%@ (%@) cc=%@ (%@)",
+                    sourceURL, forwarded.URL, header ?: @"(unchanged)", headerSource,
+                    cc ?: @"(unchanged)", ccSource);
+    }
     [NSURLProtocol setProperty:@YES forKey:ASFXRelayMarker inRequest:forwarded];
 
     ASFXStorefrontRelay *relay = [[ASFXStorefrontRelay alloc] initWithOwner:self
                                                                  originalURL:sourceURL
                                                                  patchScript:patchScript];
     self.relay = relay;
+    if (featured) {
+        relay.featuredStorefront = YES;
+        relay.script = [NSMutableData data];
+        relay.legacyScriptFinished = YES;
+    }
+    if (buyMeta) {
+        // v2.1.1-alpha6: keys=0 ({}) in alpha5. Preserve POST body
+        // explicitly (NSURLProtocol relay can drop body streams) and
+        // log body length + header names (never values) to tell
+        // empty-body vs missing-auth apart.
+        NSData *body = [self.request HTTPBody];
+        if (body != nil)
+            [forwarded setHTTPBody:body];
+        ASFXFileLog(@"[iTunesStoreFix7] buyButtonMetaData request bodyLen=%lu bodyStream=%d headers=%@",
+            (unsigned long)[body length], [self.request HTTPBodyStream] != nil,
+            [[[self.request allHTTPHeaderFields] allKeys] componentsJoinedByString:@","]);
+        relay.buyButtonMeta = YES;
+        relay.script = [NSMutableData data];
+        relay.legacyScriptFinished = YES;
+    }
+    if (previewOverlay) {
+        // Buffer the whole HTML document; deliver once with corrected
+        // Content-Length and no Content-Encoding (NSURLConnection has
+        // already decompressed the body).
+        relay.previewOverlay = YES;
+        relay.script = [NSMutableData data];
+        relay.legacyScriptFinished = YES;
+    }
     if (alternateURL && ASFXUsesLegacyBuyButton()) {
         NSMutableURLRequest *legacy = [self.request mutableCopy];
         [NSURLProtocol setProperty:@YES forKey:ASFXRelayMarker inRequest:legacy];

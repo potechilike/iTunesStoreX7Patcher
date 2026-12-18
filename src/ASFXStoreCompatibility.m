@@ -122,6 +122,181 @@ NSString *ASFXDefaultStoreFront(void) {
     return storeFrontID ? [storeFrontID stringByAppendingString:ASFXNativeStoreFrontPlatform()] : nil;
 }
 
+// ---------- v2.1.1-alpha3: device storefront sync ----------
+// Featured must follow the device/account storefront setting, not a
+// forced region (alpha2 forced JP). Resolution order for the header:
+//   1. the request's own X-Apple-Store-Front (set by the system from
+//      the signed-in account / device setting)
+//   2. a storefront observed via SSAccount/SSDevice/header hooks
+//   3. the URL-bag storeFrontId
+//   4. nil (leave the request untouched)
+// Country code order: storefront-ID map, bag country code, NSLocale
+// region, the request URL's own cc=, Accept-Language region, nil.
+
+static NSString *ASFXObservedStoreFront;
+static NSString *ASFXBagCountryCode;
+
+static NSString *ASFXStoreFrontIDFromValue(NSString *value) {
+    if (![value isKindOfClass:[NSString class]])
+        return nil;
+    NSString *trimmed = [value stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceCharacterSet]];
+    NSString *token = [[trimmed componentsSeparatedByString:@" "]
+        objectAtIndex:0];
+    NSRange dash = [token rangeOfString:@"-"];
+    NSString *ident = dash.location == NSNotFound ? token
+        : [token substringToIndex:dash.location];
+    if ([ident length] == 0)
+        return nil;
+    NSCharacterSet *digits = [NSCharacterSet decimalDigitCharacterSet];
+    for (NSUInteger i = 0; i < [ident length]; i++) {
+        if (![digits characterIsMember:[ident characterAtIndex:i]])
+            return nil;
+    }
+    return ident;
+}
+
+static NSString *ASFXNormalizedStoreFrontHeader(NSString *value) {
+    NSString *ident = ASFXStoreFrontIDFromValue(value);
+    if (ident == nil)
+        return nil;
+    NSString *trimmed = [value stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceCharacterSet]];
+    if ([trimmed rangeOfString:@"-"].location != NSNotFound)
+        return ASFXRepairStoreFront(trimmed);
+    // Bare ID (bag/account): platform suffix as seen on device logs.
+    return [NSString stringWithFormat:@"%@-9,21 t:native", ident];
+}
+
+void ASFXRememberObservedStoreFront(NSString *value) {
+    NSString *normalized = ASFXNormalizedStoreFrontHeader(value);
+    if (normalized == nil)
+        return;
+    [ASFXBagLock() lock];
+    BOOL unchanged = [normalized isEqualToString:ASFXObservedStoreFront];
+    if (!unchanged)
+        ASFXObservedStoreFront = [normalized copy];
+    [ASFXBagLock() unlock];
+    if (!unchanged)
+        ASFXFileLog(@"[iTunesStoreFix7] observed device storefront: %@", normalized);
+}
+
+void ASFXRememberBagCountryCode(id value) {
+    if (![value isKindOfClass:[NSString class]] || [value length] != 2)
+        return;
+    NSString *cc = [value lowercaseString];
+    [ASFXBagLock() lock];
+    BOOL unchanged = [cc isEqualToString:ASFXBagCountryCode];
+    if (!unchanged)
+        ASFXBagCountryCode = [cc copy];
+    [ASFXBagLock() unlock];
+    if (!unchanged)
+        ASFXFileLog(@"[iTunesStoreFix7] bag country code: %@", cc);
+}
+
+NSString *ASFXResolvedStoreFrontHeader(NSURLRequest *request, NSString **sourceOut) {
+    NSString *header = ASFXNormalizedStoreFrontHeader(
+        [request valueForHTTPHeaderField:@"X-Apple-Store-Front"]);
+    if (header != nil) {
+        if (sourceOut) *sourceOut = @"request";
+        return header;
+    }
+    [ASFXBagLock() lock];
+    header = ASFXObservedStoreFront;
+    [ASFXBagLock() unlock];
+    if (header != nil) {
+        if (sourceOut) *sourceOut = @"observed";
+        return header;
+    }
+    NSString *bagID;
+    [ASFXBagLock() lock];
+    bagID = ASFXBagStoreFrontID;
+    [ASFXBagLock() unlock];
+    header = ASFXNormalizedStoreFrontHeader(bagID);
+    if (header != nil) {
+        if (sourceOut) *sourceOut = @"bag";
+        return header;
+    }
+    if (sourceOut) *sourceOut = @"none";
+    return nil;
+}
+
+static NSString *ASFXCountryCodeForStoreFrontID(NSString *ident) {
+    // Only well-known IDs; unknown IDs fall through to locale/request.
+    static NSDictionary *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{
+            @"143441": @"us", @"143442": @"fr", @"143443": @"de",
+            @"143444": @"gb", @"143445": @"at", @"143446": @"ie",
+            @"143447": @"fi", @"143448": @"be", @"143450": @"it",
+            @"143452": @"nl", @"143453": @"ch", @"143454": @"es",
+            @"143455": @"ca", @"143460": @"au", @"143462": @"jp",
+            @"143463": @"hk", @"143464": @"sg", @"143465": @"cn",
+            @"143466": @"kr", @"143467": @"in", @"143468": @"mx",
+            @"143470": @"nz", @"143471": @"tw", @"143503": @"br",
+        };
+    });
+    return [map objectForKey:ident];
+}
+
+NSString *ASFXResolvedCountryCode(NSURLRequest *request, NSString *header,
+                                  NSString **sourceOut) {
+    NSString *cc = ASFXCountryCodeForStoreFrontID(
+        ASFXStoreFrontIDFromValue(header));
+    if (cc != nil) {
+        if (sourceOut) *sourceOut = @"storefront-id";
+        return cc;
+    }
+    [ASFXBagLock() lock];
+    cc = ASFXBagCountryCode;
+    [ASFXBagLock() unlock];
+    if (cc != nil) {
+        if (sourceOut) *sourceOut = @"bag";
+        return cc;
+    }
+    cc = [[NSLocale currentLocale] objectForKey:NSLocaleCountryCode];
+    if ([cc length] == 2) {
+        if (sourceOut) *sourceOut = @"locale";
+        return [cc lowercaseString];
+    }
+    NSString *query = [[request URL] query];
+    for (NSString *pair in [query componentsSeparatedByString:@"&"]) {
+        if ([pair hasPrefix:@"cc="] && [pair length] == 5) {
+            if (sourceOut) *sourceOut = @"request-cc";
+            return [[pair substringFromIndex:3] lowercaseString];
+        }
+    }
+    NSString *lang = [request valueForHTTPHeaderField:@"Accept-Language"];
+    NSRange dash = [lang rangeOfString:@"-"];
+    if (dash.location != NSNotFound && [lang length] >= dash.location + 3) {
+        cc = [lang substringWithRange:NSMakeRange(dash.location + 1, 2)];
+        if (sourceOut) *sourceOut = @"accept-language";
+        return [cc lowercaseString];
+    }
+    if (sourceOut) *sourceOut = @"none";
+    return nil;
+}
+
+NSURL *ASFXURLWithCountryCode(NSURL *url, NSString *cc) {
+    if (url == nil || [cc length] != 2)
+        return url;
+    NSString *absolute = [url absoluteString];
+    NSRange ccRange = [absolute rangeOfString:@"cc="];
+    NSString *fixed;
+    if (ccRange.location != NSNotFound &&
+        [absolute length] >= NSMaxRange(ccRange) + 2) {
+        fixed = [absolute stringByReplacingCharactersInRange:
+            NSMakeRange(NSMaxRange(ccRange), 2) withString:cc];
+    } else {
+        fixed = [absolute stringByAppendingString:
+            ([absolute rangeOfString:@"?"].location == NSNotFound
+                ? [@"?cc=" stringByAppendingString:cc]
+                : [@"&cc=" stringByAppendingString:cc])];
+    }
+    return [NSURL URLWithString:fixed] ?: url;
+}
+
 
 
 NSMutableURLRequest *ASFXPrepareStoreRequest(NSMutableURLRequest *request) {
