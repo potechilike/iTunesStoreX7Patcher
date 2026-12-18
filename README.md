@@ -24,7 +24,7 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 
 1. Install iTunesStoreX7 from Jax's Repo.
 2. Download the `.deb` file from [Releases](../../releases) and install it on your device with iFile (or any other .deb installer).
-3. Reboot your device (a respring is not enough — `itunesstored` needs to restart).
+3. REBOOT your device (a respring is not enough — `itunesstored` needs to reboot).
 4. Fun!
 
 Make sure iTunesStoreX7 is installed first; it is also declared as a package dependency (`org.jyvee8games.itunesfix`), so Cydia/dpkg will ask for it if it is missing.
