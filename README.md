@@ -65,7 +65,7 @@ iTunesStoreX7 fixes the App Store on iOS 7, but the iTunes Store still fails to 
 ## Installation
 
 1. Install iTunesStoreX7 from Jax's Repo.
-2. Download the `.deb` file from [Releases](../../releases) and install it on your device with iFile (or any other .deb installer).
+2. Add [PotechiLike Cydia Repo](https://potechilike.github.io/repo/) to Cydia and install iTunesStoreX7Patcher from there. (Or download the `.deb` from [Releases](../../releases) and install it with iFile.)
 3. REBOOT your device (a respring is not enough — `itunesstored` needs to reboot).
 4. Fun!
 

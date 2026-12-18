@@ -65,7 +65,7 @@ iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続�
 ## インストール方法
 
 1. Jax's RepoからiTunesStoreX7をインストールします。
-2. [Releases](../../releases)から`.deb`ファイルをダウンロードし、iDevice側でiFile（またはその他の.debインストーラー）でインストールします。
+2. [PotechiLike Cydia Repo](https://potechilike.github.io/repo/)をCydiaに追加し、そこからiTunesStoreX7Patcherをインストールします。（または[Releases](../../releases)から`.deb`をダウンロードしてiFileでインストール）
 3. デバイスを再起動します（リスプリングでは不十分です——`itunesstored`の再起動が必要です）。
 4. Fun!
 
