@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build iTunesStoreX7Patcher v2.1.0 (fat armv7+arm64, iOS 7.0 deployment)
+# Build iTunesStoreX7Patcher v2.1.1 (fat armv7+arm64, iOS 7.0 deployment)
 # on Linux. Reuses the Theos toolchain from ../spotify-ipad-spoof
 # (symlinked as ./theos). ldid in-place signing fails on this workspace
 # filesystem, so sign via /tmp.
@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 export THEOS="$PWD/theos"
-VERSION="2.1.0"
+VERSION="2.1.1"
 
 make clean all FINALPACKAGE=1 TARGET_CODESIGN=/bin/true
 
@@ -23,6 +23,8 @@ mkdir -p "$DEST" "$STAGE/DEBIAN"
 cp "$TMPDYLIB" "$DEST/iTunesStoreX7Patcher.dylib"
 cp iTunesStoreX7Patcher.plist "$DEST/iTunesStoreX7Patcher.plist"
 cp control "$STAGE/DEBIAN/control"
+cp postinst "$STAGE/DEBIAN/postinst"
+chmod 755 "$STAGE/DEBIAN/postinst"
 chmod 755 "$DEST/iTunesStoreX7Patcher.dylib"
 chmod 644 "$DEST/iTunesStoreX7Patcher.plist" "$STAGE/DEBIAN/control"
 find "$STAGE" -type d -exec chmod 755 {} +
