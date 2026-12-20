@@ -51,7 +51,9 @@ Make sure iTunesStoreX7 is queued properly; it is also declared as a package dep
 - Downloading songs
 - Purchasing songs
 - Search
-- Previews (songs only)
+- Previews (songs and music videos)
+- Movie detail pages (trailers, reviews, and related movies)
+- Audiobook "Featured" and category pages
 
 ### App Store (partial)
 
@@ -62,13 +64,15 @@ Make sure iTunesStoreX7 is queued properly; it is also declared as a package dep
 
 ### Won't fix
 
+- **On first install, an "iOS Update Available" alert may appear. Choose "Later".**
 - The App Store "Near Me" tab does not work. It has already been discontinued.
 - The App Store wishlist does not work. It was discontinued in iOS 11 (2017).
 - Owned iTunes songs initially show a price (as if not purchased), because the server returns no ownership data on the legacy path. Tapping shows the owned/download dialog, so **no double purchase occurs**. The preview bar's initial label behaves the same.
+- Movie trailer thumbnails may appear squished (wrong aspect ratio). The thumbnail frame forces the image into its shape.
+- The "Write a Review" button on movie pages does not work.
 
 ### Planned fixes
 
-- Movie detail pages, music video previews, and the audiobook "Featured" page (planned: v2.2.0)
 - iBooks / Apple Books Store (planned: v3.0.0)
 
 Found a _bug_? Please open an Issue with your device, iOS version, and tweak version!
