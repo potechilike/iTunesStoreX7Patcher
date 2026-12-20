@@ -1,6 +1,6 @@
 Package: com.muse.iSX7Patcher
 Name: iTunesStoreX7Patcher
-Version: 2.1.1
+Version: 2.2.0
 Architecture: iphoneos-arm
 Description: A fix for the iOS 7 iTunes Store!
  Patch tweak for iTunesStoreX7 (f3ar4future / Jyvee). iOS 7.x only.
@@ -9,6 +9,6 @@ Description: A fix for the iOS 7 iTunes Store!
  [AI Disclosure] Vibe-coded by Muse from Meta (generative AI). Based on AppStoreFix by Victor Lobe (MIT).
 Maintainer: Muse [AI] & potechilike <portkyouyuu@gmail.com>
 Author: Muse [AI] & potechilike <portkyouyuu@gmail.com>
-Section: Tweaks
+Section: System
 Depends: mobilesubstrate, org.jyvee8games.itunesfix, firmware (>= 7.0), firmware (<< 7.2)
 Depiction: https://potechilike.github.io/repo/depictions/com.muse.iSX7Patcher.html
