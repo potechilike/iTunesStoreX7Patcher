@@ -85,7 +85,9 @@ One important note for anyone building iOS 7 tweaks with a newer SDK: `-fno-auto
 
 ## License
 
-This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+This project is provided under the full MIT License and is completely open source.
+
+see [LICENSE](LICENSE) for details.
 
 - Based on AppStoreFix by Victor Lobe. His copyright notice is kept in the LICENSE file, as the MIT License requires; please keep it in any copies or substantial portions of this software.
 - iTunesStoreX7 is a separate work by f3ar4future / Jyvee. It is **not** included in this repository or in the .deb, and remains under its own terms.
