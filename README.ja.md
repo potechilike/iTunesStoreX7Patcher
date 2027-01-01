@@ -19,7 +19,7 @@ _iTunesStoreX7Patcher_ は、_[iTunesStoreX7](https://github.com/Junior-Is-Great
 
 iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続できないままです。このTweakは不足部分を補い、iTunes Storeが使えるようにします。
 
-このTweak単体では動作せず、現代的なTLSについてはiTunesStoreX7に依存します。iTunesStoreX7をインストールの上、導入してください。
+このTweak単体では動作せず、TLSについてをiTunesStoreX7に、ログインをGSAPortに依存します。2つをインストールの上、導入してください。
 
 ### AI使用の開示とベースTweak
 
@@ -31,16 +31,17 @@ iTunesStoreX7はiOS 7のApp Storeを修正しますが、iTunes Storeは接続�
 
 - iOS 7.xでのみ動作します (脱獄済み、MobileSubstrate必須)。
 - iPhone 5S (iOS 7.0.4) で動作確認済み。fat armv7+arm64バイナリのため、32bitのiPhone 4 (iOS 7) でも動作するはずです（未確認）。
-- iTunesStoreX7が必須です。
+- iTunesStoreX7 と GSAPortが必須です。
 
 ## インストール方法
 
-1. Cydiaに Jax's Repo (http://cydia.jyvee8games.org/) と PotechiLike Cydia Repo (https://potechilike.github.io/repo/) を追加します。
-2. iTunesStoreX7 と iTunesStoreX7Patcher を検索し、キューに追加します。
-3. インストールし、再起動します (リスプリングだと不十分なので再起動してください)。
-4. yeah
+1. Cydiaに Jax's Repo (`http://cydia.jyvee8games.org/`) と Pod's Repo (`http://repo.podpod123.com/`) を追加します。
+2. PotechiLike Cydia Repo (`https://potechilike.github.io/repo/`) を追加します。
+3. GSAPort と iTunesStoreX7 と iTunesStoreX7Patcher を検索し、キューに追加します。
+4. インストールし、再起動します (リスプリングだと不十分なので再起動してください)。
+5. yeah
 
-iTunesStoreX7がインストールされていることを確認してください。パッケージの依存関係 (`org.jyvee8games.itunesfix`) としても宣言されているため、不足している場合はCydia/dpkgが要求します。
+iTunesStoreX7, GSAPortがインストールされていることを確認してください。パッケージの依存関係 (`org.jyvee8games.itunesfix` と `com.podpod123.gsaport`) としても宣言されているため、不足している場合はCydia/dpkgが要求します。
 
 ## 機能
 
@@ -57,6 +58,7 @@ iTunesStoreX7がインストールされていることを確認してくださ�
 
 ### App Store (一部)
 
+- サインインと新規無料アプリの入手（リトライ付きログインリレー。GSAPort必須）
 - 検索機能の修正
 - 「おすすめ」タブの言語とランキングの修正
 
@@ -65,6 +67,8 @@ iTunesStoreX7がインストールされていることを確認してくださ�
 ### 直さない
 
 - **初導入時に「iOS のアップデートが可能です」と出ることがあります。「後で行う」を選択してください。**
+- GSAPortがないとサインインに失敗します。GSAPortをインストールしてください（概要を参照）。パッケージの Depends にも宣言されている必須依存です。
+  - サインインに時間がかかることがあります。ログインリレーがエンドポイントを切り替えながら最大約75秒リトライしてから諦めます。サインイン画面が止まって見えても、すぐキャンセルせず少し待ってください。
 - App Storeの「近くで人気」は動作しません。(サ終)
 - App Storeのウィッシュリストは動作しません。(サ終)
 - iTunesで購入済みの楽曲は初期表示が価格 (未購入の状態) になります。(旧経路ではサーバーが所有情報を返さないため)
@@ -92,5 +96,6 @@ iTunesStoreX7がインストールされていることを確認してくださ�
 
 - Victor Lobe氏のAppStoreFixをベースにしています。MITライセンスの要件に従い、彼の著作権表示はLICENSEファイルに保持されています。ソフトウェアのコピーや大部分を使用する際も保持してください。
 - iTunesStoreX7はf3ar4future / Jyvee氏による別作品です。このリポジトリや.debには**含まれておらず**、それぞれの条件の下にあります。
+- GSAPortも同様にPod氏による別作品であり、このリポジトリや.debには**含まれていません**。
 - このソフトウェアは“as is”で提供され、いかなる保証もありません。自己責任で使用してください。
 - このプロジェクトはApple Inc.と提携、推奨、後援関係にありません。iTunes Store、App Store、iOSはApple Inc.の商標です。
