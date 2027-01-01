@@ -1,3 +1,9 @@
+// ASFXStoreCompatibility — shared storefront/request helpers used
+// by both the hooks (Tweak.m) and the relay (ASFXBootstrapBridge.m):
+// historical bag-endpoint rewriting, storefront ID repair/sync
+// (device/account setting, never a forced region), request
+// preparation, authenticate-request rewriting, and sections/tab
+// cleanup. Adapted from upstream AppStoreFix (Victor Lobe, MIT).
 #import "ASFXStoreCompatibility.h"
 #import "ASFXFileLog.h"
 
@@ -26,7 +32,6 @@ NSURL *ASFXStoreURLForRequest(NSURL *url) {
     if (!ASFXIsHistoricalStoreHost(host) || !ASFXIsStoreSessionPath(path)) {
         return url;
     }
-
 
 
     NSString *scheme = [[url scheme] lowercaseString];
@@ -64,7 +69,6 @@ static NSString *ASFXNativeStoreFrontPlatform(void) {
     }
     return @",4";
 }
-
 
 
 NSString *ASFXRepairStoreFront(NSString *storeFront) {
@@ -122,17 +126,12 @@ NSString *ASFXDefaultStoreFront(void) {
     return storeFrontID ? [storeFrontID stringByAppendingString:ASFXNativeStoreFrontPlatform()] : nil;
 }
 
-// ---------- v2.1.1-alpha3: device storefront sync ----------
-// Featured must follow the device/account storefront setting, not a
-// forced region (alpha2 forced JP). Resolution order for the header:
-//   1. the request's own X-Apple-Store-Front (set by the system from
-//      the signed-in account / device setting)
-//   2. a storefront observed via SSAccount/SSDevice/header hooks
-//   3. the URL-bag storeFrontId
-//   4. nil (leave the request untouched)
-// Country code order: storefront-ID map, bag country code, NSLocale
-// region, the request URL's own cc=, Accept-Language region, nil.
-
+// ---------- device storefront sync ----------
+// Featured must follow the device/account storefront setting,
+// not a forced region. Header resolution: request header ->
+// observed (SSAccount/SSDevice/header hooks) -> bag -> nil
+// (leave untouched). Country code: storefront-ID map -> bag ->
+// locale -> request cc= -> Accept-Language -> nil.
 static NSString *ASFXObservedStoreFront;
 static NSString *ASFXBagCountryCode;
 
@@ -298,7 +297,6 @@ NSURL *ASFXURLWithCountryCode(NSURL *url, NSString *cc) {
 }
 
 
-
 NSMutableURLRequest *ASFXPrepareStoreRequest(NSMutableURLRequest *request) {
     if (![request isKindOfClass:[NSMutableURLRequest class]]) {
         return request;
@@ -312,10 +310,9 @@ NSMutableURLRequest *ASFXPrepareStoreRequest(NSMutableURLRequest *request) {
 
     NSURL *url = [request URL];
     NSString *absolute = [url absoluteString];
-    // alpha2: App Store Enter-search builds .../wa/search?media=software&term=...
-    // with no clientApplication; server then returns Search_NoResults.
-    // Append clientApplication=Software (verified: 325B no-results -> full
-    // results). Hint-tap search already carries it / a different URL.
+    // App Store Enter-search omits clientApplication and the
+    // server answers Search_NoResults; append it. Hint-tap
+    // search already carries it / uses a different URL.
     if (([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound ||
          [absolute rangeOfString:@"/WebObjects/MZSearch.woa/wa/search"].location != NSNotFound) &&
         [absolute rangeOfString:@"media=software"].location != NSNotFound &&
@@ -428,11 +425,47 @@ static NSData *ASFXPlistDataFromMultipart(NSData *body, NSString *contentType) {
     return [NSPropertyListSerialization dataFromPropertyList:dict format:NSPropertyListXMLFormat_v1_0 errorDescription:&error];
 }
 
+// Login-relay support adapted from AppStoreFix 3.2/3.3 by
+// Victor Lobe (MIT), incl. Pod's relay idea: remember the
+// original authenticate request so the relay can alternate
+// endpoints, and give login up to 90s of retries.
+static NSString *const ASFXOriginalLoginKey =
+    @"com.muse.isx7patcher.original-login";
+
+NSURLRequest *ASFXOriginalAuthenticateRequest(NSURLRequest *request) {
+    NSDictionary *original =
+        [NSURLProtocol propertyForKey:ASFXOriginalLoginKey inRequest:request];
+    NSURL *url = [NSURL URLWithString:[original objectForKey:@"url"] ?: @""];
+    if ([[url host] length] == 0) return nil;
+    NSString *path = [url path];
+    if (![path hasSuffix:@"/"]) path = [path stringByAppendingString:@"/"];
+    NSMutableString *absolute = [NSMutableString stringWithFormat:
+        @"%@://%@%@", [url scheme], [url host], path];
+    if ([url query] != nil) [absolute appendFormat:@"?%@", [url query]];
+    NSMutableURLRequest *login = [request mutableCopy];
+    [login setURL:[NSURL URLWithString:absolute]];
+    [login setHTTPMethod:[original objectForKey:@"method"]];
+    [login setValue:[original objectForKey:@"type"]
+        forHTTPHeaderField:@"Content-Type"];
+    [login setHTTPBody:[original objectForKey:@"body"]];
+    [login setValue:nil forHTTPHeaderField:@"X-Apple-ActionSignature"];
+    return login;
+}
+
 NSMutableURLRequest *ASFXRewriteAuthenticateRequest(NSMutableURLRequest *request) {
     if (![request isKindOfClass:[NSMutableURLRequest class]]) return request;
     NSURL *url = [request URL];
     if ([[url path] rangeOfString:@"/WebObjects/MZFinance.woa/wa/authenticate"].location == NSNotFound) return request;
+    if ([request timeoutInterval] < 90.0) [request setTimeoutInterval:90.0];
     if ([request valueForHTTPHeaderField:@"X-Apple-ActionSignature"] != nil) return request;
+    NSMutableDictionary *original = [NSMutableDictionary dictionary];
+    [original setValue:[[request URL] absoluteString] forKey:@"url"];
+    [original setValue:[request HTTPMethod] forKey:@"method"];
+    [original setValue:[request valueForHTTPHeaderField:@"Content-Type"]
+                forKey:@"type"];
+    [original setValue:[request HTTPBody] forKey:@"body"];
+    [NSURLProtocol setProperty:original forKey:ASFXOriginalLoginKey
+                     inRequest:request];
     NSString *method = [request HTTPMethod];
     NSString *query = [url query];
     NSString *contentType = [request valueForHTTPHeaderField:@"Content-Type"];
@@ -452,23 +485,6 @@ NSMutableURLRequest *ASFXRewriteAuthenticateRequest(NSMutableURLRequest *request
     return request;
 }
 
-static BOOL ASFXPreferenceEnabled(NSString *key) {
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:
-        @"/var/mobile/Library/Preferences/com.victorlobe.appstorefix.plist"];
-    return [[prefs objectForKey:key] boolValue];
-}
-
-static BOOL ASFXIsGeniusTab(id tab) {
-    if (![tab isKindOfClass:[NSDictionary class]]) {
-        return NO;
-    }
-
-    return [[tab objectForKey:@"canonical-name"] isEqual:@"genius"] ||
-        [[tab objectForKey:@"url-bag-key"] isEqual:@"p2-panda-appRecommendations"];
-}
-
-
-// For Genius
 static NSArray *ASFXSectionIdentifiers(NSDictionary *dictionary) {
     id tabs = [dictionary objectForKey:@"tabs"];
     if ([tabs isKindOfClass:[NSDictionary class]]) {
@@ -507,55 +523,15 @@ static void ASFXResetStaleTabOrdering(NSDictionary *dictionary) {
 }
 
 
-
-static void ASFXResetGeniusNavigationPath(void) {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSData *path = [defaults dataForKey:@"SUSectionNavigationPath"];
-    NSData *genius = [@"p2-panda-appRecommendations" dataUsingEncoding:NSUTF8StringEncoding];
-    if (path == nil || [path rangeOfData:genius options:0 range:NSMakeRange(0, [path length])].location == NSNotFound) {
-        return;
-    }
-    
-    
-    [defaults removeObjectForKey:@"SUSectionNavigationPath"];
-    [defaults synchronize];
-    ASFXFileLog(@"[iTunesStoreFix7] saved Genius page dropped");
-}
-
 NSDictionary *ASFXPrepareStoreSectionsDictionary(NSDictionary *dictionary) {
     if (![dictionary isKindOfClass:[NSDictionary class]]) {
         return dictionary;
     }
-    if (!ASFXPreferenceEnabled(@"HideGeniusTab")) {
-        ASFXResetStaleTabOrdering(dictionary);
-        return dictionary;
-    }
-    
-    id tabs = [dictionary objectForKey:@"tabs"];
-    id filteredTabs = tabs;
-    if ([tabs isKindOfClass:[NSDictionary class]]) {
-        filteredTabs = ASFXPrepareStoreSectionsDictionary(tabs);
-    } else if ([tabs isKindOfClass:[NSArray class]]) {
-        NSIndexSet *genius = [tabs indexesOfObjectsPassingTest:^BOOL(id tab, NSUInteger index, BOOL *stop) {
-            return ASFXIsGeniusTab(tab);
-        }];
-        if ([genius count] != 0) {
-            NSMutableArray *remaining = [tabs mutableCopy];
-            [remaining removeObjectsAtIndexes:genius];
-            filteredTabs = remaining;
-            ASFXFileLog(@"[iTunesStoreFix7] Genius tab hidden");
-        }
-    }
-
-    if (filteredTabs == tabs) {
-        return dictionary;
-    }
-
-    NSMutableDictionary *filtered = [dictionary mutableCopy];
-    [filtered setObject:filteredTabs forKey:@"tabs"];
-    ASFXResetStaleTabOrdering(filtered);
-    ASFXResetGeniusNavigationPath();
-    return filtered;
+    // Only the stale tab-ordering reset remains here: a saved
+    // ordering that disagrees with the server tabs (Genius era)
+    // leaves the tab bar broken, so drop it and let it rebuild.
+    ASFXResetStaleTabOrdering(dictionary);
+    return dictionary;
 }
 
 static BOOL ASFXDictionaryLooksLikeStoreBag(NSDictionary *dictionary) {

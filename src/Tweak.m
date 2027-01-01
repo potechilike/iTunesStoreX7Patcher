@@ -1,9 +1,11 @@
-// iTunesStoreFix7 — prototype iOS 7 port of AppStoreFix (Victor Lobe, MIT).
-// v0.24.0 and earlier: iTunes Store only (MobileStore + itunesstored),
-// coexisting with iTunesStoreX7 on the App Store side.
-// v0.24.0: bag synthesis fallback for storefront/search keys
-// (see ASFXSynthesizedBagURLs); verbose url-log enabled.
-//
+// iTunesStoreX7Patcher — iOS 7 port/adaptation of AppStoreFix
+// (Victor Lobe, MIT). Adds the iTunes Store fixes that iTunesStoreX7
+// (modern TLS) does not cover: URL-bag synthesis for the storefront/
+// search keys iOS 7 returns as nil (see ASFXSynthesizedBagURLs),
+// storefront sync, and request rewriting. The buffered response
+// relay lives in ASFXBootstrapBridge.m; shared storefront/request
+// helpers live in ASFXStoreCompatibility.m.
+
 // Upstream uses Logos %hook. Here every hook is installed manually with
 // objc_getClass + class_getInstanceMethod guards: if iOS 7 renamed or
 // removed a class/method, that hook is skipped (and logged) instead of
@@ -22,22 +24,19 @@
 #import "ASFXStoreCompatibility.h"
 
 
-// ---------- v0.22.0 verbose URL logging (diagnostic) ----------
-#ifdef ASFX_VERBOSE_URL_LOG
+// ---------- verbose URL logging (diagnostic) ----------
+// ASFXTrunc keeps log lines bounded; ASFX_VLOG is the on/off switch
+// (Makefile defines ASFX_VERBOSE_URL_LOG, including in releases, so
+// user bug reports come with a usable log).
 static NSString *ASFXTrunc(id value) {
     NSString *text = value ? [value description] : @"(null)";
     if ([text length] > 300)
         text = [[text substringToIndex:300] stringByAppendingString:@"...<truncated>"];
     return text;
 }
+#ifdef ASFX_VERBOSE_URL_LOG
 #define ASFX_VLOG(...) ASFXFileLog(__VA_ARGS__)
 #else
-static NSString *ASFXTrunc(id value) {
-    NSString *text = value ? [value description] : @"(null)";
-    if ([text length] > 300)
-        text = [[text substringToIndex:300] stringByAppendingString:@"...<truncated>"];
-    return text;
-}
 #define ASFX_VLOG(...) do {} while (0)
 #endif
 
@@ -66,9 +65,8 @@ static OSStatus HookSSLHandshake(SSLContextRef context) {
 
 static NSURLRequest *FinalRewrite(NSURLRequest *request) {
     NSString *absolute = [[request URL] absoluteString];
-    // v2.1.1-alpha3: Featured syncs with device/account storefront
-    // (alpha2 forced JP). Resolve header/cc from request -> observed
-    // -> bag -> locale; if unknown, leave the request untouched.
+    // Featured syncs with the device/account storefront (never
+    // a forced region); if unknown, leave the request untouched.
     if ([absolute rangeOfString:@"/wa/storeFront"].location != NSNotFound ||
         [absolute rangeOfString:@"/wa/pandaStoreFront"].location != NSNotFound ||
         [absolute rangeOfString:@"/wa/viewGrouping"].location != NSNotFound ||
@@ -92,8 +90,8 @@ static NSURLRequest *FinalRewrite(NSURLRequest *request) {
                     cc ?: @"(unchanged)", ccSource);
         return newReq;
     }
-    // alpha2: App Store Enter-search (SSVLoadURLOperation path, bypasses
-    // ISStoreURLOperation) lacks clientApplication -> Search_NoResults.
+    // App Store Enter-search lacks clientApplication, which the
+    // server answers with Search_NoResults; append it.
     if (([absolute rangeOfString:@"/WebObjects/MZStore.woa/wa/search"].location != NSNotFound ||
          [absolute rangeOfString:@"/WebObjects/MZSearch.woa/wa/search"].location != NSNotFound) &&
         [absolute rangeOfString:@"media=software"].location != NSNotFound &&
@@ -118,11 +116,10 @@ static NSURLRequest *FinalRewrite(NSURLRequest *request) {
 
 // ---------- ISURLBag ----------
 
-// v0.23.0: on iOS 7 the loaded bag returns nil for the storefront root
-// keys even though the server bag.xml (ix=5, os=6/7, verified
-// 2026-12-18) contains them. Upstream AppStoreFix does not synthesize
-// these; on iOS 6 the bag values come through. Synthesize the exact
-// server values as a fallback when the original returns nil.
+// On iOS 7 the loaded bag returns nil for storefront/search
+// keys even though the server bag.xml contains them (verified
+// 2026-12-18). Synthesize the exact server values as a fallback
+// when the original returns nil.
 static NSDictionary *ASFXSynthesizedBagURLs(void) {
     static NSDictionary *urls;
     static dispatch_once_t once;
@@ -136,9 +133,7 @@ static NSDictionary *ASFXSynthesizedBagURLs(void) {
             @"audiobooks": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewAudiobooksMain",
             @"itunes-u": @"https://itunes.apple.com/jp/genre/itunes-u/id40000000?mt=10",
             @"music-videos": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewMusicVideosMain?cc=jp",
-            // v0.24.0: search keys (exact server bag values, ix=5
-            // os=6/7 JP verified 2026-12-18; device log showed
-            // urlForKey:p2-music-search / p2-music-searchHints nil).
+            // Search keys (exact server bag values).
             @"p2-music-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=WiFi-Music",
             @"p2-music-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=WiFi-Music",
             @"p2-podcasts-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Podcasts&media=podcast",
@@ -147,16 +142,17 @@ static NSDictionary *ASFXSynthesizedBagURLs(void) {
             @"searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Software",
             @"advancedSearch": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/advancedSearch?cc=jp",
             @"trending-searches": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/trends",
-            // v2.0.0-alpha1: App Store (panda) keys, exact server bag
-            // values re-verified 2026-12-18 (ix=5 os=7 JP). App Store
-            // search + Near Me (nearby-apps) diagnostic/fix attempt.
+            // App Store (panda) keys (exact server bag values).
+            // nearby-apps kept: Near Me is server-dead (403), but
+            // whether the key is ever requested is unproven.
             @"p2-panda-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Software&media=software",
             @"p2-panda-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=Software&media=software",
             @"p2-book-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=eBooks&media=ebook",
             @"p2-book-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=eBooks&media=ebook",
             @"p2-itunesu-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=iTunesU&media=iTunesU",
             @"p2-itunesu-searchHints": @"https://search.itunes.apple.com/WebObjects/MZSearchHints.woa/wa/hints?clientApplication=iTunesU&media=iTunesU",
-            @"ios-search": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?clientApplication=Software", // alpha2: without clientApplication server returns Search_NoResults (325B); with it, full results (verified 2026-12-18)
+            // clientApplication required, else Search_NoResults.
+            @"ios-search": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?clientApplication=Software",
             @"searchApi": @"https://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/searchApi",
             @"map-apps-search": @"https://search.itunes.apple.com/WebObjects/MZStore.woa/wa/search?clientApplication=Software",
             @"podcast-search-landing": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewGrouping?cc=jp&id=186662",
@@ -167,19 +163,28 @@ static NSDictionary *ASFXSynthesizedBagURLs(void) {
             @"p2-panda-top-charts": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTop?genreId=36",
             @"p2-panda-top-fifty": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewTopFifty?genreId=36",
             @"p2-panda-updates": @"https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewPandaUpdates",
-            // v2.1.0-alpha2: wishlist (exact server bag values, ix=5
-            // os=7 JP verified 2026-12-18). Native App Store wishlist
-            // failed with no request logged, consistent with nil bag URL.
+            // Wishlist keys (exact server bag values). Kept: the
+            // wishlist UI is discontinued server-side, but whether
+            // these keys are requested is unproven.
             @"viewWishlistBaseUrl": @"https://se-edge.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/viewWishlist?cc=jp",
             @"addToWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addToWishlist",
             @"addItemsToWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addAllToWishlist",
             @"removeFromWishlistBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/removeFromWishlist",
-            // v2.1.0-alpha3: alias spellings seen in overlay constants.
+            // Alias spellings seen in overlay constants.
             @"viewWishlistUrl": @"https://se-edge.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/viewWishlist?cc=jp",
             @"addToWishListBaseUrl": @"https://se.itunes.apple.com/WebObjects/MZStoreElements.woa/wa/addToWishlist",
         };
     });
     return urls;
+}
+
+// {host: sharedHostList} for p2-client-options (see below).
+static NSDictionary *ASFXWhitelistForHosts(NSArray *hosts, NSArray *keys) {
+    NSMutableDictionary *whitelist =
+        [NSMutableDictionary dictionaryWithCapacity:[keys count]];
+    for (NSString *key in keys)
+        [whitelist setObject:hosts forKey:key];
+    return whitelist;
 }
 
 static id ASFXSynthesizedBagValue(NSString *key) {
@@ -197,14 +202,40 @@ static id ASFXSynthesizedBagValue(NSString *key) {
     }
 
     if ([key isEqualToString:@"p2-client-options"]) {
-        // Exact server bag value (ix=5 os=7 JP, verified 2026-12-18);
-        // requested 244x returning nil in device log. All
-        // origin-access-whitelist entries share the same host list.
-        NSArray *hosts = @[@"r.mzstatic.com", @"s.mzstatic.com", @"a4.mzstatic.com", @"a3.mzstatic.com", @"a2.mzstatic.com", @"is2-ssl.mzstatic.com", @"is3-ssl.mzstatic.com", @"a1.mzstatic.com", @"is1-ssl.mzstatic.com", @"is4-ssl.mzstatic.com", @"a5.mzstatic.com", @"is5-ssl.mzstatic.com", @"hdr.dbo.sa.zain.com", @"itunesgw.emome.net", @"login2.fetnet.net", @"acbgw.taiwanmobile.com", @"sdp.phoneytunes.me", @"hap.sp.vodafone.com", @"rphhe.gtcloud.net.tw", @"cbmw.du.ae", @"www.drei.at", @"dcbgw.m1.com.sg", @"dcb.tstartel.com", @"dcb-he.turkcell.com.tr", @"service.smt.docomo.ne.jp", @"acr.dob.telenordigital.com", @"apple.three.com.hk", @"entitlement.smartone.com", @"itunes-prod.proximus.be", @"he-op-acbtfes.stores.docomodigital.io", @"he-op-acbummy.stores.docomodigital.io", @"apple.mifeprod.com", @"dcb.ooredoo.qa", @"vascenter.tieto.com", @"he-op-acbshsg.stores.docomodigital.io", @"appstore.bite.lt", @"appstore.bite.lv", @"applestore.tim.it", @"api.econovation.co.kr", @"sktadcb.sktelecom.com", @"apple-billing.telia.ee", @"api-he.bh.zain.com", @"smart.mifeprod.com", @"www.e-services.com.bh", @"www.stc.com.bh", @"proxy.dcb.pccw.com", @"secure.a1.hr", @"prod-dcb.ais.co.th", @"boku.o2.cz", @"minsert.truecorp.co.th", @"boku-he.zcloud.kw.zain.com", @"acbcmhk-aiproxy.net-m.net", @"web.dhubckh.com", @"aoc.maxis.com.my", @"www.viva.com.bh", @"apigw.sa.zain.com", @"dcbweb.cht.com.tw", @"sg.acr.dob.telenordigital.com", @"id-sk8r-payments.ap.integrator.bango.com", @"id-ka1z-payments.ap.integrator.bango.com", @"id-dn9k-payments.eu.integrator.bango.com", @"id-k7te-payments.ap.integrator.bango.com", @"dcb-auth.ais.th"];
+        // Exact server bag value; requested repeatedly returning
+        // nil in device logs. Every origin-access-whitelist
+        // entry shares the same host list.
+        NSArray *hosts = @[
+            @"r.mzstatic.com", @"s.mzstatic.com", @"a4.mzstatic.com", @"a3.mzstatic.com",
+            @"a2.mzstatic.com", @"is2-ssl.mzstatic.com", @"is3-ssl.mzstatic.com", @"a1.mzstatic.com",
+            @"is1-ssl.mzstatic.com", @"is4-ssl.mzstatic.com", @"a5.mzstatic.com", @"is5-ssl.mzstatic.com",
+            @"hdr.dbo.sa.zain.com", @"itunesgw.emome.net", @"login2.fetnet.net", @"acbgw.taiwanmobile.com",
+            @"sdp.phoneytunes.me", @"hap.sp.vodafone.com", @"rphhe.gtcloud.net.tw", @"cbmw.du.ae",
+            @"www.drei.at", @"dcbgw.m1.com.sg", @"dcb.tstartel.com", @"dcb-he.turkcell.com.tr",
+            @"service.smt.docomo.ne.jp", @"acr.dob.telenordigital.com", @"apple.three.com.hk", @"entitlement.smartone.com",
+            @"itunes-prod.proximus.be", @"he-op-acbtfes.stores.docomodigital.io", @"he-op-acbummy.stores.docomodigital.io", @"apple.mifeprod.com",
+            @"dcb.ooredoo.qa", @"vascenter.tieto.com", @"he-op-acbshsg.stores.docomodigital.io", @"appstore.bite.lt",
+            @"appstore.bite.lv", @"applestore.tim.it", @"api.econovation.co.kr", @"sktadcb.sktelecom.com",
+            @"apple-billing.telia.ee", @"api-he.bh.zain.com", @"smart.mifeprod.com", @"www.e-services.com.bh",
+            @"www.stc.com.bh", @"proxy.dcb.pccw.com", @"secure.a1.hr", @"prod-dcb.ais.co.th",
+            @"boku.o2.cz", @"minsert.truecorp.co.th", @"boku-he.zcloud.kw.zain.com", @"acbcmhk-aiproxy.net-m.net",
+            @"web.dhubckh.com", @"aoc.maxis.com.my", @"www.viva.com.bh", @"apigw.sa.zain.com",
+            @"dcbweb.cht.com.tw", @"sg.acr.dob.telenordigital.com", @"id-sk8r-payments.ap.integrator.bango.com", @"id-ka1z-payments.ap.integrator.bango.com",
+            @"id-dn9k-payments.eu.integrator.bango.com", @"id-k7te-payments.ap.integrator.bango.com", @"dcb-auth.ais.th",
+        ];
         return @{
             @"always-dispatch-scroll-events": @YES,
             @"suppress-cookie-hosts": hosts,
-            @"origin-access-whitelist": @{@"apps.apple.com": hosts, @"appsto.re": hosts, @"books.apple.com": hosts, @"buy.itunes.apple.com": hosts, @"c.itunes.apple.com": hosts, @"finance-app.itunes.apple.com": hosts, @"itun.es": hosts, @"itunes.apple.com": hosts, @"itunesu.itunes.apple.com": hosts, @"macappsto.re": hosts, @"music.apple.com": hosts, @"my.itunes.apple.com": hosts, @"mzstats.itunes.apple.com": hosts, @"play.itunes.apple.com": hosts, @"podcasts.apple.com": hosts, @"sc.itunes.apple.com": hosts, @"se-edge.itunes.apple.com": hosts, @"se.itunes.apple.com": hosts, @"search.itunes.apple.com": hosts, @"su.itunes.apple.com": hosts, @"tv.apple.com": hosts, @"u.itunes.apple.com": hosts},
+            @"origin-access-whitelist": ASFXWhitelistForHosts(hosts, @[
+                @"apps.apple.com", @"appsto.re", @"books.apple.com",
+                @"buy.itunes.apple.com", @"c.itunes.apple.com", @"finance-app.itunes.apple.com",
+                @"itun.es", @"itunes.apple.com", @"itunesu.itunes.apple.com",
+                @"macappsto.re", @"music.apple.com", @"my.itunes.apple.com",
+                @"mzstats.itunes.apple.com", @"play.itunes.apple.com", @"podcasts.apple.com",
+                @"sc.itunes.apple.com", @"se-edge.itunes.apple.com", @"se.itunes.apple.com",
+                @"search.itunes.apple.com", @"su.itunes.apple.com", @"tv.apple.com",
+                @"u.itunes.apple.com",
+            ]),
         };
     }
     if ([key isEqualToString:@"p2-search-parameters"]) {
@@ -239,11 +270,8 @@ static id HookBagValueForKey(id self, SEL _cmd, NSString *key) {
         [key isEqualToString:@"storefront-country-code"]) {
         ASFXRememberBagCountryCode(value);
     }
-    if ([key isEqualToString:@"authenticateAccount"] &&
-        [value isKindOfClass:[NSString class]] && ![value hasSuffix:@"/"]) {
-        ASFX_VLOG(@"[iTunesStoreFix7] url-log bag authenticateAccount slash appended");
-        return [value stringByAppendingString:@"/"];
-    }
+    // No bag override; the login relay alternates
+    // native/fast/ and authenticate/ itself.
     if (value == nil) {
         id synthesized = ASFXSynthesizedBagValue(key);
         if (synthesized != nil) {
@@ -443,7 +471,7 @@ static id HookConnInit2(id self, SEL _cmd, NSURLRequest *request, id delegate) {
     return OrigConnInit2(self, _cmd, rewritten, delegate);
 }
 
-// ---------- connection failure logging (v2.0.0-alpha1) ----------
+// ---------- connection failure logging ----------
 
 static void (*OrigDidFailSSV)(id, SEL, NSURLConnection *, NSError *);
 static void HookDidFailSSV(id self, SEL _cmd, NSURLConnection *connection,
@@ -507,74 +535,25 @@ static void LogClassCensus(void) {
 #define ASFX_VERSION_STR "0.6.0"
 #endif
 
-// Variant E (v0.11.0): step-by-step init logging. The banner is the
-// absolute first statement and deliberately avoids UIDevice/UIKit
-// (the minimal variant that loads fine does not touch UIKit in its
-// banner). Every init step logs before/after. The
-// last "step ... begin" line without a matching "done" pinpoints
-// where full init dies on device.
-// NOTE: @try/@catch is not usable here — this Linux toolchain cannot
-// resolve __Unwind_Resume (same reason @synchronized was replaced
-// with NSLock in ASFXStoreCompatibility.m). Begin/done pairs still
-// pinpoint the dying step.
+// Step-by-step init logging: every step logs before/after, so the
+// last "step ... begin" without a matching "done" pinpoints where
+// init dies on device. @try/@catch is not usable here — this Linux
+// toolchain cannot resolve __Unwind_Resume (same reason
+// @synchronized was replaced with NSLock in
+// ASFXStoreCompatibility.m).
 #define ASFX_STEP(stepname, ...) do { \
     ASFXFileLog(@"[iTunesStoreFix7] step begin: %s", stepname); \
     __VA_ARGS__; \
     ASFXFileLog(@"[iTunesStoreFix7] step done: %s", stepname); \
 } while (0)
 
-#ifdef ASFX_BANNER_ONLY
-// Variant F (v0.12.0): ALL full source files are linked (same objects
-// as v0.11.0), but the constructor ONLY writes the banner and returns
-// — no census, no BootstrapBridge install, no hooks. v0.11.0 (full
-// code, banner-first step logging) left NO log lines at all on
-// device, while minimal variants load fine, so something dies before
-// or at the banner. If this variant logs, the init call chain is the
-// killer (bisect init steps next). If it does not log, the problem
-// is in +load/static initializers/class registration/linked objects
-// (bisect source files next). Volatile refs below keep the linker
-// from dead-stripping the full objects.
-static volatile void *ASFXBannerOnlyRefs[] = {
-    (void *)&HookSSLHandshake, (void *)&FinalRewrite,
-    (void *)&HookBagValueForKey, (void *)&HookBagURLForKey,
-    (void *)&HookOpNewRequest, (void *)&HookOpRunRequest,
-    (void *)&HookOpTrustEV, (void *)&HookStoreOpNewRequest,
-    (void *)&HookCertCheck, (void *)&HookSections,
-    (void *)&HookAccountStoreFront, (void *)&HookAccountSetStoreFront,
-    (void *)&HookDeviceStoreFront, (void *)&HookSetValue,
-    (void *)&HookAddValue, (void *)&HookConnInit3,
-    (void *)&HookConnInit2, (void *)&InstallHook,
-    (void *)&LogClassCensus,
-    (void *)&ASFXStoreURLForRequest, (void *)&ASFXRepairStoreFront,
-    (void *)&ASFXRememberBagStoreFront, (void *)&ASFXDefaultStoreFront,
-    (void *)&ASFXPrepareStoreRequest,
-    (void *)&ASFXPrepareStoreSectionsDictionary,
-    (void *)&ASFXLooksLikeStoreURLBagData,
-    (void *)&ASFXRewriteAuthenticateRequest,
-};
-#endif
-
 __attribute__((constructor))
 static void iTunesStoreFix7Init(void) {
     ASFXFileLog(@"[iTunesStoreFix7] loading v" ASFX_VERSION_STR
-#ifdef ASFX_BANNER_ONLY
-          " BANNER-ONLY (full objects linked, no init)"
-#else
-          " FULL"
-#endif
-          " in process=%@ bundle=%@ (CF %.2f) home=%@",
+          " FULL in process=%@ bundle=%@ (CF %.2f) home=%@",
           [[NSProcessInfo processInfo] processName],
           [[NSBundle mainBundle] bundleIdentifier] ?: @"(none)",
           kCFCoreFoundationVersionNumber, NSHomeDirectory());
-
-#ifdef ASFX_BANNER_ONLY
-    ASFXFileLog(@"[iTunesStoreFix7] banner-only refs: bridge=%@ hook=%p census=%p compat=%p",
-          NSStringFromClass([ASFXBootstrapBridge class]),
-          ASFXBannerOnlyRefs[0], ASFXBannerOnlyRefs[2],
-          ASFXBannerOnlyRefs[3]);
-    ASFXFileLog(@"[iTunesStoreFix7] banner-only load complete (no init called)");
-    return;
-#endif
 
     ASFX_STEP("class census", LogClassCensus());
 
