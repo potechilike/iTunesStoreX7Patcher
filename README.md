@@ -67,10 +67,9 @@ Make sure iTunesStoreX7 and GSAPort are queued properly; it is also declared as 
 ### Won't fix
 
 - **On first install, an "iOS Update Available" alert may appear. Choose "Later".**
-- Sign-in fails without GSAPort. Install GSAPort (see Overview) — this is a hard dependency, also declared in the package's `Depends`.
+- **Sign-in fails without GSAPort.** Install GSAPort (see Overview) — this is a hard dependency, also declared in the package's `Depends`.
   - Sign-in may take a while: the login relay retries across endpoints for up to about 75 seconds before giving up. If the sign-in prompt seems stuck, wait for it instead of cancelling right away.
-- The App Store "Near Me" tab does not work. It has already been discontinued.
-- The App Store wishlist does not work. It was discontinued in iOS 11 (2017).
+- The App Store "Near Me" tab and wishlist does not work. It has already been discontinued.
 - Owned iTunes songs initially show a price (as if not purchased), because the server returns no ownership data on the legacy path. Tapping shows the owned/download dialog, so **no double purchase occurs**. The preview bar's initial label behaves the same.
 - Movie trailer thumbnails may appear squished (wrong aspect ratio). The thumbnail frame forces the image into its shape.
 - The "Write a Review" button on movie pages does not work.
@@ -78,6 +77,7 @@ Make sure iTunesStoreX7 and GSAPort are queued properly; it is also declared as 
 ### Planned fixes
 
 - iBooks / Apple Books Store (planned: v3.0.0)
+- The App Store "Featured" tab may not load on some storefronts (e.g. Ukraine). Under investigation; logs from affected storefronts are welcome!!!
 
 Found a _bug_? Please open an Issue with your device, iOS version, and tweak version!
 
