@@ -31,13 +31,13 @@ It is based on _[AppStoreFix](https://github.com/victorlobe/AppStoreFix-Tweak)_ 
 
 - Works only on iOS 7.x (jailbroken, with MobileSubstrate).
 - Tested on iPhone 5S (iOS 7.0.4). Fat armv7+arm64 binary, so 32-bit devices such as iPhone 4 on iOS 7 should also work (untested).
-- iTunesStoreX7 and GSAPort is required.
+- iTunesStoreX7 and GSAPort are required.
 
 ## Installation
 
 1. Add Jax's Repo (`http://cydia.jyvee8games.org/`) and Pod's Repo (`http://repo.podpod123.com/`).
 2. Add PotechiLike Cydia Repo (`https://potechilike.github.io/repo/`)
-3. Search “GSAPort』, “iTunesStoreX7” and “iTunesStoreX7Patcher”, and add them to the queue.
+3. Search “GSAPort”, “iTunesStoreX7” and “iTunesStoreX7Patcher”, and add them to the queue.
 4. Install them.
 5. REBOOT your device (Respring is not enough).
 
