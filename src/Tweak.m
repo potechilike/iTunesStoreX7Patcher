@@ -64,6 +64,13 @@ static OSStatus HookSSLHandshake(SSLContextRef context) {
 // ---------- final request rewrite (from upstream Tweak.x) ----------
 
 static NSURLRequest *FinalRewrite(NSURLRequest *request) {
+    // Guard: data: URLs have a nil path; nil rangeOfString:
+    // returns location 0 and false-matched authenticate below,
+    // rewriting artwork requests to auth (beta2 bug).
+    NSString *scheme = [[[request URL] scheme] lowercaseString];
+    if (![scheme isEqualToString:@"http"] &&
+        ![scheme isEqualToString:@"https"])
+        return request;
     NSString *absolute = [[request URL] absoluteString];
     // Featured syncs with the device/account storefront (never
     // a forced region); if unknown, leave the request untouched.

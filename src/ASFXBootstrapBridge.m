@@ -58,9 +58,20 @@ static BOOL ASFXIsAuthenticateURL(NSURL *url) {
 // alternate-endpoint matching above: any native/fast* path on the
 // auth host, or any MZFinance authenticate path.
 static BOOL ASFXIsLoginRelayURL(NSURL *url) {
+    // Guard: data: URLs have a nil path, and messaging nil with
+    // rangeOfString: returns location 0 (not NSNotFound), which
+    // false-matched authenticate and rewrote artwork requests
+    // to the auth endpoint (beta2 bug). http/https only.
+    NSString *scheme = [[url scheme] lowercaseString];
+    NSString *path = [url path];
+    if (![scheme isEqualToString:@"http"] &&
+        ![scheme isEqualToString:@"https"])
+        return NO;
+    if (path == nil)
+        return NO;
     return ([[url host] isEqualToString:@"auth.itunes.apple.com"] &&
-            [[url path] hasPrefix:@"/auth/v1/native/fast"]) ||
-           [[url path] rangeOfString:@"/WebObjects/MZFinance.woa/wa/authenticate"].location != NSNotFound;
+            [path hasPrefix:@"/auth/v1/native/fast"]) ||
+           [path rangeOfString:@"/WebObjects/MZFinance.woa/wa/authenticate"].location != NSNotFound;
 }
 static BOOL ASFXIsStoreAnswer(NSInteger status, NSData *body) {
     if (status == 429 || status >= 500 || [body length] == 0) return NO;

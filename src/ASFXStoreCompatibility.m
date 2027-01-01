@@ -455,6 +455,13 @@ NSURLRequest *ASFXOriginalAuthenticateRequest(NSURLRequest *request) {
 NSMutableURLRequest *ASFXRewriteAuthenticateRequest(NSMutableURLRequest *request) {
     if (![request isKindOfClass:[NSMutableURLRequest class]]) return request;
     NSURL *url = [request URL];
+    // Guard: data: URLs have a nil path; nil rangeOfString:
+    // returns location 0 (not NSNotFound) and false-matched
+    // authenticate, rewriting artwork to auth (beta2 bug).
+    NSString *scheme = [[url scheme] lowercaseString];
+    if (![scheme isEqualToString:@"http"] &&
+        ![scheme isEqualToString:@"https"]) return request;
+    if ([url path] == nil) return request;
     if ([[url path] rangeOfString:@"/WebObjects/MZFinance.woa/wa/authenticate"].location == NSNotFound) return request;
     if ([request timeoutInterval] < 90.0) [request setTimeoutInterval:90.0];
     if ([request valueForHTTPHeaderField:@"X-Apple-ActionSignature"] != nil) return request;
